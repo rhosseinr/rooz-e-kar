@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,6 +31,8 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -76,8 +79,11 @@ fun HomeDashboardScreen(
     tasks: List<TodoTask>,
     selectedDestination: ListDestination?,
     isWideLayout: Boolean,
+    hiddenSmartListKeys: Set<String> = emptySet(),
     onSelectDestination: (ListDestination) -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenStatistics: () -> Unit = {},
+    onOpenThemeSettings: () -> Unit,
     onOpenAccount: () -> Unit,
     onCreateListClick: () -> Unit,
     onEditListClick: (TodoList) -> Unit,
@@ -86,19 +92,24 @@ fun HomeDashboardScreen(
     onJoinSharedListClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val myDayCount = remember(tasks) { tasks.count { !it.completed && it.myDay } }
-    val importantCount = remember(tasks) { tasks.count { !it.completed && it.important } }
-    val plannedCount = remember(tasks) { tasks.count { !it.completed && it.dueDateEpochMs != null } }
-    val allActiveCount = remember(tasks) { tasks.count { !it.completed } }
-    val completedCount = remember(tasks) { tasks.count { it.completed } }
-    val defaultTasksCount = remember(tasks) { tasks.count { !it.completed && it.listId == DEFAULT_TASKS_LIST_ID } }
+    val myDayCount = remember(tasks) { tasks.count { !it.archived && !it.completed && it.myDay } }
+    val importantCount = remember(tasks) { tasks.count { !it.archived && !it.completed && it.important } }
+    val plannedCount = remember(tasks) { tasks.count { !it.archived && !it.completed && it.dueDateEpochMs != null } }
+    val allActiveCount = remember(tasks) { tasks.count { !it.archived && !it.completed } }
+    val completedCount = remember(tasks) { tasks.count { !it.archived && it.completed } }
+    val archiveCount = remember(tasks) { tasks.count { it.archived } }
+    val defaultTasksCount = remember(tasks) { tasks.count { !it.archived && !it.completed && it.listId == DEFAULT_TASKS_LIST_ID } }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.statusBars),
+            .background(MaterialTheme.colorScheme.background),
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars),
+        ) {
         // Profile Header + Search
         Row(
             modifier = Modifier
@@ -109,6 +120,7 @@ fun HomeDashboardScreen(
             Row(
                 modifier = Modifier
                     .weight(1f)
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .clickable(onClick = onOpenAccount)
                     .padding(horizontal = 6.dp, vertical = 6.dp)
@@ -170,22 +182,39 @@ fun HomeDashboardScreen(
         ) {
             item(key = "smart_group") {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                        val smartEntries = listOf(
-                            SmartListType.MY_DAY to myDayCount,
-                            SmartListType.IMPORTANT to importantCount,
-                            SmartListType.PLANNED to plannedCount,
-                            SmartListType.ALL to allActiveCount,
-                            SmartListType.COMPLETED to completedCount,
-                            SmartListType.TASKS to defaultTasksCount,
-                        )
+                        val smartEntries = remember(
+                            myDayCount,
+                            importantCount,
+                            plannedCount,
+                            allActiveCount,
+                            completedCount,
+                            archiveCount,
+                            defaultTasksCount,
+                            hiddenSmartListKeys,
+                        ) {
+                            listOf(
+                                SmartListType.MY_DAY to myDayCount,
+                                SmartListType.IMPORTANT to importantCount,
+                                SmartListType.PLANNED to plannedCount,
+                                SmartListType.ALL to allActiveCount,
+                                SmartListType.COMPLETED to completedCount,
+                                SmartListType.ARCHIVE to archiveCount,
+                                SmartListType.TASKS to defaultTasksCount,
+                            ).filter { it.first.routeKey !in hiddenSmartListKeys }
+                        }
                         smartEntries.forEachIndexed { idx, (type, count) ->
                             val dest = ListDestination.Smart(type)
+                            if (type == SmartListType.TASKS && idx > 0) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                )
+                            }
                             DashboardRowItem(
                                 icon = type.toVector(),
                                 iconTint = type.toColor(),
@@ -195,12 +224,6 @@ fun HomeDashboardScreen(
                                 onClick = { onSelectDestination(dest) },
                                 modifier = Modifier.testTag("smart_list_${type.routeKey}"),
                             )
-                            if (idx == 4) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                )
-                            }
                         }
                     }
                 }
@@ -259,23 +282,22 @@ fun HomeDashboardScreen(
                 items(items = lists, key = { it.id }) { customList ->
                     val dest = ListDestination.Custom(customList.id)
                     val count = remember(tasks, customList.id) {
-                        tasks.count { !it.completed && it.listId == customList.id }
+                        tasks.count { !it.archived && !it.completed && it.listId == customList.id }
                     }
                     val color = ListColorOption.fromKey(customList.colorKey).toColor()
                     val icon = ListIconOption.fromKey(customList.iconKey).toVector()
                     var menuOpen by remember { mutableStateOf(false) }
 
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         color = if (isWideLayout && selectedDestination == dest) {
                             color.copy(alpha = 0.14f)
                         } else {
-                            MaterialTheme.colorScheme.surface
+                            MaterialTheme.colorScheme.surfaceContainerLow
                         },
-                        tonalElevation = if (isWideLayout && selectedDestination == dest) 0.dp else 1.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .clickable { onSelectDestination(dest) }
                             .testTag("custom_list_${customList.id}"),
                     ) {
@@ -439,16 +461,15 @@ fun HomeDashboardScreen(
                     val activeCount = remember(sList.tasks) { sList.tasks.count { !it.completed } }
 
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         color = if (isWideLayout && selectedDestination == dest) {
                             color.copy(alpha = 0.14f)
                         } else {
-                            MaterialTheme.colorScheme.surface
+                            MaterialTheme.colorScheme.surfaceContainerLow
                         },
-                        tonalElevation = if (isWideLayout && selectedDestination == dest) 0.dp else 1.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .clickable { onSelectDestination(dest) }
                             .testTag("shared_list_${sList.id}"),
                     ) {
@@ -500,41 +521,42 @@ fun HomeDashboardScreen(
             }
 
             item(key = "bottom_spacer") {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(
+                    modifier = Modifier
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .height(92.dp),
+                )
             }
         }
+        }
 
-        // Pinned "لیست جدید" Footer
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 3.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onCreateListClick)
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
-                    .testTag("new_list_button"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        ExtendedFloatingActionButton(
+            onClick = onCreateListClick,
+            icon = {
                 Icon(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
                 )
-                Spacer(modifier = Modifier.width(12.dp))
+            },
+            text = {
                 Text(
                     text = "لیست جدید",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
                 )
-            }
-        }
+            },
+            shape = RoundedCornerShape(18.dp),
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            elevation = FloatingActionButtonDefaults.elevation(
+                defaultElevation = 3.dp,
+                pressedElevation = 6.dp,
+            ),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = 20.dp, vertical = 18.dp)
+                .testTag("new_list_button"),
+        )
     }
 }
 

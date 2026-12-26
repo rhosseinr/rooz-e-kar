@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -44,10 +46,12 @@ import com.example.ui.components.resolveOriginListName
 fun SearchScreen(
     query: String,
     filter: SearchFilter,
+    selectedLabel: String?,
     lists: List<TodoList>,
     allTasks: List<TodoTask>,
     onQueryChange: (String) -> Unit,
     onFilterChange: (SearchFilter) -> Unit,
+    onLabelChange: (String?) -> Unit,
     onBack: () -> Unit,
     onToggleComplete: (TodoTask) -> Unit,
     onToggleImportant: (TodoTask) -> Unit,
@@ -56,20 +60,28 @@ fun SearchScreen(
 ) {
     BackHandler(onBack = onBack)
 
-    val results = remember(allTasks, query, filter) {
+    val allLabels = remember(allTasks) {
+        allTasks.flatMap { it.labels }.distinct().sorted()
+    }
+
+    val results = remember(allTasks, query, filter, selectedLabel) {
         val q = query.trim().lowercase()
         allTasks.filter { task ->
             val matchesFilter = when (filter) {
                 SearchFilter.ALL -> true
-                SearchFilter.ACTIVE -> !task.completed
-                SearchFilter.IMPORTANT -> task.important
-                SearchFilter.COMPLETED -> task.completed
+                SearchFilter.ACTIVE -> !task.archived && !task.completed
+                SearchFilter.IMPORTANT -> !task.archived && task.important
+                SearchFilter.PINNED -> !task.archived && task.pinned
+                SearchFilter.COMPLETED -> !task.archived && task.completed
+                SearchFilter.ARCHIVED -> task.archived
             }
+            val matchesLabel = selectedLabel == null || task.labels.contains(selectedLabel)
             val matchesQuery = q.isEmpty() ||
                 task.title.lowercase().contains(q) ||
                 task.note.lowercase().contains(q) ||
+                task.labels.any { it.lowercase().contains(q) } ||
                 task.steps.any { it.title.lowercase().contains(q) }
-            matchesFilter && matchesQuery
+            matchesFilter && matchesLabel && matchesQuery
         }
     }
 
@@ -97,7 +109,7 @@ fun SearchScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
-                placeholder = { Text("جست‌وجو در عنوان، یادداشت یا زیرکار…") },
+                placeholder = { Text("جست‌وجو در عنوان، یادداشت، برچسب یا زیرکار…") },
                 leadingIcon = {
                     Icon(Icons.Rounded.Search, contentDescription = null)
                 },
@@ -118,7 +130,7 @@ fun SearchScreen(
         }
 
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(SearchFilter.entries) { option ->
@@ -127,6 +139,29 @@ fun SearchScreen(
                     onClick = { onFilterChange(option) },
                     label = { Text(option.labelFa) },
                 )
+            }
+        }
+
+        if (allLabels.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(allLabels) { label ->
+                    val selected = selectedLabel == label
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onLabelChange(if (selected) null else label) },
+                        label = { Text("#$label") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Label,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        },
+                    )
+                }
             }
         }
 
@@ -139,7 +174,11 @@ fun SearchScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = if (query.isBlank()) "عبارتی برای جست‌وجو وارد کنید" else "نتیجه‌ای پیدا نشد",
+                    text = if (query.isBlank() && selectedLabel == null) {
+                        "عبارتی برای جست‌وجو وارد کنید یا برچسبی را انتخاب کنید"
+                    } else {
+                        "نتیجه‌ای پیدا نشد"
+                    },
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

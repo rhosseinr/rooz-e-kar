@@ -60,6 +60,7 @@ enum class SmartListType(val routeKey: String, val titleFa: String) {
     PLANNED("planned", "برنامه‌ریزی‌شده"),
     ALL("all", "همه کارها"),
     COMPLETED("completed", "انجام‌شده"),
+    ARCHIVE("archive", "آرشیو"),
     TASKS("tasks", "کارها"),
 }
 
@@ -80,11 +81,28 @@ enum class SearchFilter(val labelFa: String) {
     ALL("همه"),
     ACTIVE("ناتمام"),
     IMPORTANT("مهم"),
+    PINNED("سنجاق‌شده"),
     COMPLETED("انجام‌شده"),
+    ARCHIVED("آرشیو"),
+}
+
+enum class TaskCardColor(val key: String, val labelFa: String) {
+    DEFAULT("DEFAULT", "پیش‌فرض"),
+    BLUE("BLUE", "آبی آسمانی"),
+    MINT("MINT", "نعنایی"),
+    AMBER("AMBER", "کهربایی"),
+    CORAL("CORAL", "مرجانی"),
+    LAVENDER("LAVENDER", "اسطوخودوسی"),
+    SAGE("SAGE", "خاکی");
+
+    companion object {
+        fun fromKey(raw: String?): TaskCardColor =
+            entries.firstOrNull { it.key == raw } ?: DEFAULT
+    }
 }
 
 enum class AppThemeMode(val key: String, val labelFa: String) {
-    SYSTEM("system", "هماهنگ با سیستم"),
+    SYSTEM("system", "سیستم"),
     LIGHT("light", "روشن"),
     DARK("dark", "تاریک");
 
@@ -93,6 +111,34 @@ enum class AppThemeMode(val key: String, val labelFa: String) {
             entries.firstOrNull { it.key == raw } ?: SYSTEM
     }
 }
+
+enum class AppColorPalette(val key: String, val labelFa: String) {
+    COBALT("cobalt", "آبی کبالتی"),
+    EMERALD("emerald", "زمردی"),
+    VIOLET("violet", "بنفش"),
+    ROSE("rose", "سرخ"),
+    AMBER("amber", "کهربایی"),
+    TEAL("teal", "فیروزه‌ای");
+
+    companion object {
+        fun fromKey(raw: String?): AppColorPalette =
+            entries.firstOrNull { it.key == raw } ?: COBALT
+    }
+}
+
+data class ThemeSettings(
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val dynamicColor: Boolean = true,
+    val palette: AppColorPalette = AppColorPalette.COBALT,
+    val amoledDark: Boolean = false,
+    val isGridView: Boolean = false,
+    val hiddenSmartListKeys: Set<String> = emptySet(),
+) {
+    fun isSmartListVisible(type: SmartListType): Boolean = type.routeKey !in hiddenSmartListKeys
+}
+
+const val MAX_TASK_LABELS = 10
+const val MAX_LABEL_LENGTH = 30
 
 @Keep
 @IgnoreExtraProperties
@@ -126,6 +172,10 @@ data class TodoTask(
     val completed: Boolean = false,
     val important: Boolean = false,
     val myDay: Boolean = false,
+    val pinned: Boolean = false,
+    val archived: Boolean = false,
+    val cardColorKey: String = TaskCardColor.DEFAULT.key,
+    val labels: List<String> = emptyList(),
     val dueDateEpochMs: Long? = null,
     val reminderAtEpochMs: Long? = null,
     val repeatRule: String = RepeatRule.NONE.key,

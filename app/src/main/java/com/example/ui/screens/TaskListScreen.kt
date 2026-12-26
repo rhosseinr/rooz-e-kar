@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,18 +24,31 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,7 +57,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,8 +88,11 @@ import com.example.data.SmartListType
 import com.example.data.TaskSortOption
 import com.example.data.TodoList
 import com.example.data.TodoTask
+import com.example.ui.components.QuickAddOptions
+import com.example.ui.components.TaskGridCard
 import com.example.ui.components.TaskQuickAddBar
 import com.example.ui.components.TaskRowCard
+import com.example.ui.components.dayStartEpochMs
 import com.example.ui.components.destinationAccent
 import com.example.ui.components.destinationTitle
 import com.example.ui.components.formatPersianWeekdayAndDate
@@ -87,18 +108,23 @@ fun TaskListScreen(
     allTasks: List<TodoTask>,
     sortOption: TaskSortOption,
     showCompleted: Boolean,
+    isGridView: Boolean,
     showBackButton: Boolean,
     onBack: () -> Unit,
     onChangeSort: (TaskSortOption) -> Unit,
+    onToggleGridView: () -> Unit,
     onToggleShowCompleted: () -> Unit,
-    onAddTask: (String) -> Unit,
+    onAddTask: (String, QuickAddOptions) -> Unit,
     onToggleComplete: (TodoTask) -> Unit,
     onToggleImportant: (TodoTask) -> Unit,
+    onToggleArchive: (TodoTask) -> Unit,
     onAddToMyDay: (TodoTask) -> Unit,
     onOpenTaskDetail: (TodoTask) -> Unit,
     onEditCurrentList: (TodoList) -> Unit,
     onDeleteCurrentList: (TodoList) -> Unit,
     onShareCurrentList: (TodoList) -> Unit,
+    onArchiveCompletedTasks: (List<TodoTask>) -> Unit,
+    onDeleteCompletedTasks: (List<TodoTask>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (showBackButton) {
@@ -108,7 +134,9 @@ fun TaskListScreen(
     val title = destinationTitle(destination, lists)
     val accent = destinationAccent(destination, lists)
     val isMyDay = destination == ListDestination.Smart(SmartListType.MY_DAY)
+    val isPlanned = destination == ListDestination.Smart(SmartListType.PLANNED)
     val isCompletedView = destination == ListDestination.Smart(SmartListType.COMPLETED)
+    val isArchiveView = destination == ListDestination.Smart(SmartListType.ARCHIVE)
     val customList = (destination as? ListDestination.Custom)?.let { custom ->
         lists.firstOrNull { it.id == custom.listId }
     }
@@ -117,14 +145,15 @@ fun TaskListScreen(
         allTasks.filter { task ->
             when (destination) {
                 is ListDestination.Smart -> when (destination.type) {
-                    SmartListType.MY_DAY -> task.myDay
-                    SmartListType.IMPORTANT -> task.important
-                    SmartListType.PLANNED -> task.dueDateEpochMs != null
-                    SmartListType.ALL -> true
-                    SmartListType.COMPLETED -> task.completed
-                    SmartListType.TASKS -> task.listId == DEFAULT_TASKS_LIST_ID
+                    SmartListType.MY_DAY -> !task.archived && task.myDay
+                    SmartListType.IMPORTANT -> !task.archived && task.important
+                    SmartListType.PLANNED -> !task.archived && task.dueDateEpochMs != null
+                    SmartListType.ALL -> !task.archived
+                    SmartListType.COMPLETED -> !task.archived && task.completed
+                    SmartListType.ARCHIVE -> task.archived
+                    SmartListType.TASKS -> !task.archived && task.listId == DEFAULT_TASKS_LIST_ID
                 }
-                is ListDestination.Custom -> task.listId == destination.listId
+                is ListDestination.Custom -> !task.archived && task.listId == destination.listId
                 is ListDestination.Shared -> false
             }
         }
@@ -142,18 +171,29 @@ fun TaskListScreen(
         }
     }
 
-    val activeTasks = remember(matchingTasks, comparator, isCompletedView) {
-        if (isCompletedView) emptyList()
-        else matchingTasks.filter { !it.completed }.sortedWith(comparator)
+    val activeTasks = remember(matchingTasks, comparator, isCompletedView, isArchiveView) {
+        when {
+            isCompletedView -> emptyList()
+            isArchiveView -> matchingTasks.sortedByDescending { it.updatedAt ?: Timestamp(0, 0) }
+            else -> matchingTasks.filter { !it.completed }.sortedWith(comparator)
+        }
     }
-    val completedTasks = remember(matchingTasks, isCompletedView) {
-        matchingTasks.filter { it.completed }
-            .sortedByDescending { it.completedAtEpochMs ?: 0L }
+
+    val pinnedActive = remember(activeTasks, isPlanned, isArchiveView) {
+        if (isPlanned || isArchiveView) emptyList() else activeTasks.filter { it.pinned }
+    }
+    val regularActive = remember(activeTasks, isPlanned, isArchiveView) {
+        if (isPlanned || isArchiveView) activeTasks else activeTasks.filterNot { it.pinned }
+    }
+
+    val completedTasks = remember(matchingTasks, isCompletedView, isArchiveView) {
+        if (isArchiveView) emptyList()
+        else matchingTasks.filter { it.completed }.sortedByDescending { it.completedAtEpochMs ?: 0L }
     }
 
     val suggestionTasks = remember(allTasks, isMyDay) {
         if (!isMyDay) emptyList()
-        else allTasks.filter { !it.completed && !it.myDay }
+        else allTasks.filter { !it.archived && !it.completed && !it.myDay }
             .sortedWith(
                 compareByDescending<TodoTask> { it.important }
                     .thenBy { it.dueDateEpochMs ?: Long.MAX_VALUE },
@@ -161,9 +201,24 @@ fun TaskListScreen(
             .take(15)
     }
 
+    val plannedGroups = remember(activeTasks, isPlanned) {
+        if (!isPlanned) emptyList()
+        else groupTasksByDueBucket(activeTasks)
+    }
+
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var listMenuExpanded by remember { mutableStateOf(false) }
+    var completedMenuExpanded by remember { mutableStateOf(false) }
+    var showDeleteCompletedConfirm by remember { mutableStateOf(false) }
     var suggestionsOpen by remember { mutableStateOf(false) }
+
+    val originFor: (TodoTask) -> String? = { task ->
+        if (destination is ListDestination.Smart && destination.type != SmartListType.TASKS) {
+            resolveOriginListName(task.listId, lists)
+        } else {
+            null
+        }
+    }
 
     Column(
         modifier = modifier
@@ -231,6 +286,16 @@ fun TaskListScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                         }
                         Spacer(modifier = Modifier.weight(1f))
+                        IconButton(
+                            onClick = onToggleGridView,
+                            modifier = Modifier.testTag("toggle_grid_view_button"),
+                        ) {
+                            Icon(
+                                imageVector = if (isGridView) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                                contentDescription = if (isGridView) "نمایش فهرستی" else "نمایش شبکه‌ای",
+                                tint = Color.White,
+                            )
+                        }
                         IconButton(
                             onClick = { suggestionsOpen = true },
                             modifier = Modifier.testTag("suggestions_button"),
@@ -325,7 +390,19 @@ fun TaskListScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                         }
                         Spacer(modifier = Modifier.weight(1f))
-                        if (!isCompletedView) {
+                        if (!isPlanned) {
+                            IconButton(
+                                onClick = onToggleGridView,
+                                modifier = Modifier.testTag("toggle_grid_view_button"),
+                            ) {
+                                Icon(
+                                    imageVector = if (isGridView) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                                    contentDescription = if (isGridView) "نمایش فهرستی" else "نمایش شبکه‌ای",
+                                    tint = accent,
+                                )
+                            }
+                        }
+                        if (!isCompletedView && !isArchiveView) {
                             Box {
                                 IconButton(onClick = { sortMenuExpanded = true }) {
                                     Icon(
@@ -351,7 +428,7 @@ fun TaskListScreen(
                                 modifier = Modifier.testTag("custom_list_share_button"),
                             ) {
                                 Icon(
-                                    imageVector = androidx.compose.material.icons.Icons.Rounded.Share,
+                                    imageVector = Icons.Rounded.Share,
                                     contentDescription = "اشتراک‌گذاری لیست",
                                     tint = accent,
                                 )
@@ -429,9 +506,12 @@ fun TaskListScreen(
             }
         }
 
-        // Task items list
-        val showEmpty = (isCompletedView && completedTasks.isEmpty()) ||
-            (!isCompletedView && activeTasks.isEmpty() && completedTasks.isEmpty())
+        // Empty state check
+        val showEmpty = when {
+            isCompletedView -> completedTasks.isEmpty()
+            isArchiveView -> activeTasks.isEmpty()
+            else -> activeTasks.isEmpty() && completedTasks.isEmpty()
+        }
 
         if (showEmpty) {
             Box(
@@ -464,6 +544,7 @@ fun TaskListScreen(
                         text = when {
                             isMyDay -> "روزت هنوز خالیه!"
                             isCompletedView -> "هنوز کاری انجام نشده"
+                            isArchiveView -> "آرشیو خالی است"
                             else -> "این لیست خالیه"
                         },
                         style = MaterialTheme.typography.titleMedium,
@@ -474,6 +555,7 @@ fun TaskListScreen(
                         text = when {
                             isMyDay -> "کارهایی که می‌خوای امروز انجام بدی رو اضافه کن یا از آیکون لامپ بالا پیشنهاد ببین."
                             isCompletedView -> "هر کاری که تیک بزنی این‌جا ثبت می‌شه."
+                            isArchiveView -> "برای مرتب نگه داشتن لیست‌ها، کارها رو به چپ بکش تا آرشیو بشن."
                             else -> "از کادر پایین اولین کار رو سریع اضافه کن."
                         },
                         style = MaterialTheme.typography.bodyMedium,
@@ -482,7 +564,98 @@ fun TaskListScreen(
                     )
                 }
             }
+        } else if (isGridView && !isPlanned) {
+            // Keep-inspired 2-column staggered card grid
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(2),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
+                verticalItemSpacing = 10.dp,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (!isCompletedView) {
+                    if (pinnedActive.isNotEmpty()) {
+                        item(key = "grid_pin_header", span = StaggeredGridItemSpan.FullLine) {
+                            SectionHeaderRow(
+                                label = "سنجاق‌شده",
+                                count = pinnedActive.size,
+                                icon = Icons.Rounded.PushPin,
+                                tint = accent,
+                            )
+                        }
+                        staggeredItems(items = pinnedActive, key = { "gp_${it.id}" }) { task ->
+                            TaskGridCard(
+                                task = task,
+                                accentColor = accent,
+                                originListName = originFor(task),
+                                onToggleComplete = { onToggleComplete(task) },
+                                onToggleImportant = { onToggleImportant(task) },
+                                onClick = { onOpenTaskDetail(task) },
+                            )
+                        }
+                        if (regularActive.isNotEmpty()) {
+                            item(key = "grid_other_header", span = StaggeredGridItemSpan.FullLine) {
+                                SectionHeaderRow(
+                                    label = "سایر موارد",
+                                    count = regularActive.size,
+                                    icon = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    staggeredItems(items = regularActive, key = { "g_${it.id}" }) { task ->
+                        TaskGridCard(
+                            task = task,
+                            accentColor = accent,
+                            originListName = originFor(task),
+                            onToggleComplete = { onToggleComplete(task) },
+                            onToggleImportant = { onToggleImportant(task) },
+                            onClick = { onOpenTaskDetail(task) },
+                        )
+                    }
+                }
+
+                if (completedTasks.isNotEmpty()) {
+                    if (!isCompletedView) {
+                        item(key = "grid_completed_header", span = StaggeredGridItemSpan.FullLine) {
+                            CompletedSectionHeader(
+                                count = completedTasks.size,
+                                accent = accent,
+                                showCompleted = showCompleted,
+                                menuExpanded = completedMenuExpanded,
+                                onToggle = onToggleShowCompleted,
+                                onOpenMenu = { completedMenuExpanded = true },
+                                onDismissMenu = { completedMenuExpanded = false },
+                                onArchiveAll = {
+                                    completedMenuExpanded = false
+                                    onArchiveCompletedTasks(completedTasks)
+                                },
+                                onDeleteAll = {
+                                    completedMenuExpanded = false
+                                    showDeleteCompletedConfirm = true
+                                },
+                            )
+                        }
+                    }
+                    if (isCompletedView || showCompleted) {
+                        staggeredItems(items = completedTasks, key = { "gdone_${it.id}" }) { task ->
+                            TaskGridCard(
+                                task = task,
+                                accentColor = accent,
+                                originListName = resolveOriginListName(task.listId, lists),
+                                onToggleComplete = { onToggleComplete(task) },
+                                onToggleImportant = { onToggleImportant(task) },
+                                onClick = { onOpenTaskDetail(task) },
+                            )
+                        }
+                    }
+                }
+            }
         } else {
+            // Classic List View with Pinning, Date Grouping (Planned), and Swipe Actions
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -490,22 +663,76 @@ fun TaskListScreen(
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (!isCompletedView) {
-                    items(items = activeTasks, key = { it.id }) { task ->
-                        val originName = if (destination is ListDestination.Smart &&
-                            destination.type != SmartListType.TASKS
-                        ) {
-                            resolveOriginListName(task.listId, lists)
-                        } else {
-                            null
+                if (isPlanned) {
+                    plannedGroups.forEach { group ->
+                        item(key = "bucket_${group.label}") {
+                            SectionHeaderRow(
+                                label = group.label,
+                                count = group.tasks.size,
+                                icon = null,
+                                tint = if (group.isOverdue) MaterialTheme.colorScheme.error else accent,
+                            )
                         }
-                        TaskRowCard(
+                        items(items = group.tasks, key = { it.id }) { task ->
+                            SwipeableTaskRow(
+                                task = task,
+                                accent = accent,
+                                originListName = originFor(task),
+                                showMyDayBadge = true,
+                                isArchiveView = false,
+                                onToggleComplete = { onToggleComplete(task) },
+                                onToggleImportant = { onToggleImportant(task) },
+                                onToggleArchive = { onToggleArchive(task) },
+                                onClick = { onOpenTaskDetail(task) },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+                } else if (!isCompletedView) {
+                    if (pinnedActive.isNotEmpty()) {
+                        item(key = "pin_header") {
+                            SectionHeaderRow(
+                                label = "سنجاق‌شده",
+                                count = pinnedActive.size,
+                                icon = Icons.Rounded.PushPin,
+                                tint = accent,
+                            )
+                        }
+                        items(items = pinnedActive, key = { "pin_${it.id}" }) { task ->
+                            SwipeableTaskRow(
+                                task = task,
+                                accent = accent,
+                                originListName = originFor(task),
+                                showMyDayBadge = !isMyDay,
+                                isArchiveView = isArchiveView,
+                                onToggleComplete = { onToggleComplete(task) },
+                                onToggleImportant = { onToggleImportant(task) },
+                                onToggleArchive = { onToggleArchive(task) },
+                                onClick = { onOpenTaskDetail(task) },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                        if (regularActive.isNotEmpty()) {
+                            item(key = "other_header") {
+                                SectionHeaderRow(
+                                    label = "سایر موارد",
+                                    count = regularActive.size,
+                                    icon = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    items(items = regularActive, key = { it.id }) { task ->
+                        SwipeableTaskRow(
                             task = task,
-                            accentColor = accent,
-                            originListName = originName,
+                            accent = accent,
+                            originListName = originFor(task),
                             showMyDayBadge = !isMyDay,
+                            isArchiveView = isArchiveView,
                             onToggleComplete = { onToggleComplete(task) },
                             onToggleImportant = { onToggleImportant(task) },
+                            onToggleArchive = { onToggleArchive(task) },
                             onClick = { onOpenTaskDetail(task) },
                             modifier = Modifier.animateItem(),
                         )
@@ -515,50 +742,38 @@ fun TaskListScreen(
                 if (completedTasks.isNotEmpty()) {
                     if (!isCompletedView) {
                         item(key = "completed_header") {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = accent.copy(alpha = 0.1f),
-                                modifier = Modifier
-                                    .padding(top = 8.dp, bottom = 2.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable(onClick = onToggleShowCompleted)
-                                    .testTag("toggle_completed_section"),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(
-                                        imageVector = if (showCompleted) {
-                                            Icons.Rounded.ExpandLess
-                                        } else {
-                                            Icons.Rounded.ExpandMore
-                                        },
-                                        contentDescription = null,
-                                        tint = accent,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "انجام‌شده (${completedTasks.size.toPersianDigits()})",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = accent,
-                                    )
-                                }
-                            }
+                            CompletedSectionHeader(
+                                count = completedTasks.size,
+                                accent = accent,
+                                showCompleted = showCompleted,
+                                menuExpanded = completedMenuExpanded,
+                                onToggle = onToggleShowCompleted,
+                                onOpenMenu = { completedMenuExpanded = true },
+                                onDismissMenu = { completedMenuExpanded = false },
+                                onArchiveAll = {
+                                    completedMenuExpanded = false
+                                    onArchiveCompletedTasks(completedTasks)
+                                },
+                                onDeleteAll = {
+                                    completedMenuExpanded = false
+                                    showDeleteCompletedConfirm = true
+                                },
+                            )
                         }
                     }
 
                     if (isCompletedView || showCompleted) {
                         items(items = completedTasks, key = { "done_${it.id}" }) { task ->
                             AnimatedVisibility(visible = true) {
-                                TaskRowCard(
+                                SwipeableTaskRow(
                                     task = task,
-                                    accentColor = accent,
+                                    accent = accent,
                                     originListName = resolveOriginListName(task.listId, lists),
                                     showMyDayBadge = false,
+                                    isArchiveView = false,
                                     onToggleComplete = { onToggleComplete(task) },
                                     onToggleImportant = { onToggleImportant(task) },
+                                    onToggleArchive = { onToggleArchive(task) },
                                     onClick = { onOpenTaskDetail(task) },
                                     modifier = Modifier.animateItem(),
                                 )
@@ -570,7 +785,7 @@ fun TaskListScreen(
         }
 
         // Quick-add bar anchored cleanly above bottom insets
-        if (!isCompletedView) {
+        if (!isCompletedView && !isArchiveView) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -580,14 +795,47 @@ fun TaskListScreen(
                 TaskQuickAddBar(
                     accentColor = accent,
                     placeholder = if (isMyDay) "افزودن کار برای امروز…" else "افزودن کار جدید…",
-                    onAddTask = onAddTask,
+                    showExtraOptions = true,
+                    onAddTask = { onAddTask(it, QuickAddOptions()) },
+                    onAddTaskWithOptions = onAddTask,
                 )
             }
         }
     }
 
+    if (showDeleteCompletedConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteCompletedConfirm = false },
+            title = { Text("حذف همه انجام‌شده‌ها؟") },
+            text = {
+                Text("${completedTasks.size.toPersianDigits()} کار انجام‌شده در این لیست برای همیشه حذف می‌شوند.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteCompletedConfirm = false
+                        onDeleteCompletedTasks(completedTasks)
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text("حذف همه")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteCompletedConfirm = false }) {
+                    Text("انصراف")
+                }
+            },
+        )
+    }
+
     if (suggestionsOpen) {
-        ModalBottomSheet(onDismissRequest = { suggestionsOpen = false }) {
+        ModalBottomSheet(
+            onDismissRequest = { suggestionsOpen = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -615,7 +863,7 @@ fun TaskListScreen(
                         items(items = suggestionTasks, key = { it.id }) { task ->
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Row(
@@ -651,6 +899,260 @@ fun TaskListScreen(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeableTaskRow(
+    task: TodoTask,
+    accent: Color,
+    originListName: String?,
+    showMyDayBadge: Boolean,
+    isArchiveView: Boolean,
+    onToggleComplete: () -> Unit,
+    onToggleImportant: () -> Unit,
+    onToggleArchive: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    onToggleComplete()
+                    false
+                }
+                SwipeToDismissBoxValue.EndToStart -> {
+                    onToggleArchive()
+                    false
+                }
+                SwipeToDismissBoxValue.Settled -> false
+            }
+        },
+    )
+
+    SwipeToDismissBox(
+        state = dismissState,
+        modifier = modifier,
+        backgroundContent = {
+            val dir = dismissState.dismissDirection
+            val bgColor by animateColorAsState(
+                targetValue = when (dir) {
+                    SwipeToDismissBoxValue.StartToEnd -> accent.copy(alpha = 0.22f)
+                    SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.tertiaryContainer
+                    SwipeToDismissBoxValue.Settled -> Color.Transparent
+                },
+                label = "swipeBg",
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(bgColor)
+                    .padding(horizontal = 20.dp),
+            ) {
+                if (dir == SwipeToDismissBoxValue.StartToEnd) {
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterStart),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "تغییر وضعیت انجام",
+                            tint = accent,
+                        )
+                        Text(
+                            text = if (task.completed) "ناتمام" else "انجام شد",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = accent,
+                        )
+                    }
+                } else if (dir == SwipeToDismissBoxValue.EndToStart) {
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = if (isArchiveView) "بازگردانی" else "آرشیو",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+                        Icon(
+                            imageVector = if (isArchiveView) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
+                            contentDescription = if (isArchiveView) "بازگردانی از آرشیو" else "آرشیو",
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+                    }
+                }
+            }
+        },
+    ) {
+        TaskRowCard(
+            task = task,
+            accentColor = accent,
+            originListName = originListName,
+            showMyDayBadge = showMyDayBadge,
+            onToggleComplete = onToggleComplete,
+            onToggleImportant = onToggleImportant,
+            onClick = onClick,
+        )
+    }
+}
+
+@Composable
+private fun SectionHeaderRow(
+    label: String,
+    count: Int,
+    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    tint: Color,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(15.dp),
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = tint,
+        )
+        Text(
+            text = count.toPersianDigits(),
+            style = MaterialTheme.typography.labelMedium,
+            color = tint.copy(alpha = 0.72f),
+        )
+    }
+}
+
+@Composable
+private fun CompletedSectionHeader(
+    count: Int,
+    accent: Color,
+    showCompleted: Boolean,
+    menuExpanded: Boolean,
+    onToggle: () -> Unit,
+    onOpenMenu: () -> Unit,
+    onDismissMenu: () -> Unit,
+    onArchiveAll: () -> Unit,
+    onDeleteAll: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = accent.copy(alpha = 0.1f),
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onToggle)
+                .testTag("toggle_completed_section"),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = if (showCompleted) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "انجام‌شده (${count.toPersianDigits()})",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = accent,
+                )
+            }
+        }
+
+        Box {
+            IconButton(
+                onClick = onOpenMenu,
+                modifier = Modifier.testTag("completed_actions_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreVert,
+                    contentDescription = "گزینه‌های انجام‌شده‌ها",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            DropdownMenu(expanded = menuExpanded, onDismissRequest = onDismissMenu) {
+                DropdownMenuItem(
+                    text = { Text("آرشیو همه انجام‌شده‌ها") },
+                    leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
+                    onClick = onArchiveAll,
+                )
+                DropdownMenuItem(
+                    text = { Text("حذف همه انجام‌شده‌ها", color = MaterialTheme.colorScheme.error) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.DeleteSweep,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    onClick = onDeleteAll,
+                )
+            }
+        }
+    }
+}
+
+private data class DueBucketGroup(
+    val label: String,
+    val tasks: List<TodoTask>,
+    val isOverdue: Boolean = false,
+)
+
+private fun groupTasksByDueBucket(tasks: List<TodoTask>): List<DueBucketGroup> {
+    val todayStart = dayStartEpochMs(0)
+    val tomorrowStart = dayStartEpochMs(1)
+    val afterTomorrowStart = dayStartEpochMs(2)
+    val nextWeekStart = dayStartEpochMs(7)
+
+    val overdue = mutableListOf<TodoTask>()
+    val today = mutableListOf<TodoTask>()
+    val tomorrow = mutableListOf<TodoTask>()
+    val thisWeek = mutableListOf<TodoTask>()
+    val later = mutableListOf<TodoTask>()
+
+    tasks.sortedBy { it.dueDateEpochMs ?: Long.MAX_VALUE }.forEach { task ->
+        val due = task.dueDateEpochMs ?: return@forEach
+        when {
+            due < todayStart -> overdue.add(task)
+            due < tomorrowStart -> today.add(task)
+            due < afterTomorrowStart -> tomorrow.add(task)
+            due < nextWeekStart -> thisWeek.add(task)
+            else -> later.add(task)
+        }
+    }
+
+    return buildList {
+        if (overdue.isNotEmpty()) add(DueBucketGroup("عقب‌افتاده", overdue, isOverdue = true))
+        if (today.isNotEmpty()) add(DueBucketGroup("امروز", today))
+        if (tomorrow.isNotEmpty()) add(DueBucketGroup("فردا", tomorrow))
+        if (thisWeek.isNotEmpty()) add(DueBucketGroup("این هفته", thisWeek))
+        if (later.isNotEmpty()) add(DueBucketGroup("بعداً", later))
     }
 }
 

@@ -121,6 +121,12 @@ class TodoRepository(
             TaskStep(id = stepId, title = stepTitle, done = stepDone)
         }.take(MAX_TASK_STEPS)
 
+        val rawLabels = data["labels"] as? List<*> ?: emptyList<Any>()
+        val labels = rawLabels.mapNotNull { (it as? String)?.trim()?.take(MAX_LABEL_LENGTH) }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(MAX_TASK_LABELS)
+
         return TodoTask(
             id = id,
             userId = data["userId"] as? String ?: "",
@@ -130,6 +136,10 @@ class TodoRepository(
             completed = data["completed"] as? Boolean ?: false,
             important = data["important"] as? Boolean ?: false,
             myDay = data["myDay"] as? Boolean ?: false,
+            pinned = data["pinned"] as? Boolean ?: false,
+            archived = data["archived"] as? Boolean ?: false,
+            cardColorKey = TaskCardColor.fromKey(data["cardColorKey"] as? String).key,
+            labels = labels,
             dueDateEpochMs = (data["dueDateEpochMs"] as? Number)?.toLong(),
             reminderAtEpochMs = (data["reminderAtEpochMs"] as? Number)?.toLong(),
             repeatRule = RepeatRule.fromKey(data["repeatRule"] as? String).key,
@@ -250,6 +260,10 @@ class TodoRepository(
         repeatRule: RepeatRule,
         note: String,
         steps: List<TaskStep>,
+        pinned: Boolean,
+        archived: Boolean,
+        cardColor: TaskCardColor,
+        labels: List<String>,
     ): Result<String> {
         var docPath = "users/$userId/tasks"
         return try {
@@ -258,6 +272,10 @@ class TodoRepository(
             require(cleanTitle.isNotEmpty()) { "عنوان کار نمی‌تواند خالی باشد." }
             val cleanListId = listId.ifBlank { DEFAULT_TASKS_LIST_ID }
             val cleanNote = note.take(MAX_NOTE_LENGTH)
+            val cleanLabels = labels.map { it.trim().take(MAX_LABEL_LENGTH) }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .take(MAX_TASK_LABELS)
             val docRef = tasksCollection(uid).document()
             docPath = docRef.path
             val basePayload = mutableMapOf<String, Any?>(
@@ -268,6 +286,10 @@ class TodoRepository(
                 "completed" to false,
                 "important" to important,
                 "myDay" to myDay,
+                "pinned" to pinned,
+                "archived" to archived,
+                "cardColorKey" to cardColor.key,
+                "labels" to cleanLabels,
                 "dueDateEpochMs" to dueDateEpochMs?.coerceAtLeast(0L),
                 "reminderAtEpochMs" to reminderAtEpochMs?.coerceAtLeast(0L),
                 "repeatRule" to repeatRule.key,
@@ -340,6 +362,10 @@ class TodoRepository(
                     repeatRule = rule,
                     note = task.note,
                     steps = resetSteps,
+                    pinned = task.pinned,
+                    archived = false,
+                    cardColor = TaskCardColor.fromKey(task.cardColorKey),
+                    labels = task.labels,
                 )
                 spawnedNext = true
             }
@@ -379,6 +405,10 @@ class TodoRepository(
             repeatRule = RepeatRule.fromKey(task.repeatRule),
             note = task.note,
             steps = task.steps,
+            pinned = task.pinned,
+            archived = task.archived,
+            cardColor = TaskCardColor.fromKey(task.cardColorKey),
+            labels = task.labels,
         )
     }
 

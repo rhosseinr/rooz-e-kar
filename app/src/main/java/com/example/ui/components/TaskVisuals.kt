@@ -13,8 +13,10 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Work
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -22,6 +24,7 @@ import com.example.data.ListColorOption
 import com.example.data.ListDestination
 import com.example.data.ListIconOption
 import com.example.data.SmartListType
+import com.example.data.TaskCardColor
 import com.example.data.TodoList
 import com.example.ui.theme.AccentAmber
 import com.example.ui.theme.AccentBlue
@@ -30,6 +33,31 @@ import com.example.ui.theme.AccentIndigo
 import com.example.ui.theme.AccentRose
 import com.example.ui.theme.AccentTeal
 import com.example.ui.theme.AccentViolet
+import com.example.ui.theme.KeepAmberBorderDark
+import com.example.ui.theme.KeepAmberBorderLight
+import com.example.ui.theme.KeepAmberDark
+import com.example.ui.theme.KeepAmberLight
+import com.example.ui.theme.KeepBlueBorderDark
+import com.example.ui.theme.KeepBlueBorderLight
+import com.example.ui.theme.KeepBlueDark
+import com.example.ui.theme.KeepBlueLight
+import com.example.ui.theme.KeepCoralBorderDark
+import com.example.ui.theme.KeepCoralBorderLight
+import com.example.ui.theme.KeepCoralDark
+import com.example.ui.theme.KeepCoralLight
+import com.example.ui.theme.KeepLavenderBorderDark
+import com.example.ui.theme.KeepLavenderBorderLight
+import com.example.ui.theme.KeepLavenderDark
+import com.example.ui.theme.KeepLavenderLight
+import com.example.ui.theme.KeepMintBorderDark
+import com.example.ui.theme.KeepMintBorderLight
+import com.example.ui.theme.KeepMintDark
+import com.example.ui.theme.KeepMintLight
+import com.example.ui.theme.KeepSageBorderDark
+import com.example.ui.theme.KeepSageBorderLight
+import com.example.ui.theme.KeepSageDark
+import com.example.ui.theme.KeepSageLight
+import com.example.ui.theme.LocalIsDarkTheme
 import java.util.Calendar
 
 fun ListColorOption.toColor(): Color = when (this) {
@@ -58,6 +86,7 @@ fun SmartListType.toColor(): Color = when (this) {
     SmartListType.PLANNED -> AccentTeal
     SmartListType.ALL -> AccentIndigo
     SmartListType.COMPLETED -> AccentEmerald
+    SmartListType.ARCHIVE -> AccentAmber
     SmartListType.TASKS -> AccentBlue
 }
 
@@ -67,7 +96,46 @@ fun SmartListType.toVector(): ImageVector = when (this) {
     SmartListType.PLANNED -> Icons.Rounded.CalendarMonth
     SmartListType.ALL -> Icons.Rounded.Inbox
     SmartListType.COMPLETED -> Icons.Rounded.TaskAlt
+    SmartListType.ARCHIVE -> Icons.Rounded.Archive
     SmartListType.TASKS -> Icons.Rounded.CheckCircle
+}
+
+@Composable
+fun TaskCardColor.containerColor(): Color {
+    val isDark = LocalIsDarkTheme.current
+    return when (this) {
+        TaskCardColor.DEFAULT -> MaterialTheme.colorScheme.surfaceContainerLow
+        TaskCardColor.BLUE -> if (isDark) KeepBlueDark else KeepBlueLight
+        TaskCardColor.MINT -> if (isDark) KeepMintDark else KeepMintLight
+        TaskCardColor.AMBER -> if (isDark) KeepAmberDark else KeepAmberLight
+        TaskCardColor.CORAL -> if (isDark) KeepCoralDark else KeepCoralLight
+        TaskCardColor.LAVENDER -> if (isDark) KeepLavenderDark else KeepLavenderLight
+        TaskCardColor.SAGE -> if (isDark) KeepSageDark else KeepSageLight
+    }
+}
+
+@Composable
+fun TaskCardColor.borderColor(): Color {
+    val isDark = LocalIsDarkTheme.current
+    return when (this) {
+        TaskCardColor.DEFAULT -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        TaskCardColor.BLUE -> if (isDark) KeepBlueBorderDark else KeepBlueBorderLight
+        TaskCardColor.MINT -> if (isDark) KeepMintBorderDark else KeepMintBorderLight
+        TaskCardColor.AMBER -> if (isDark) KeepAmberBorderDark else KeepAmberBorderLight
+        TaskCardColor.CORAL -> if (isDark) KeepCoralBorderDark else KeepCoralBorderLight
+        TaskCardColor.LAVENDER -> if (isDark) KeepLavenderBorderDark else KeepLavenderBorderLight
+        TaskCardColor.SAGE -> if (isDark) KeepSageBorderDark else KeepSageBorderLight
+    }
+}
+
+fun TaskCardColor.swatchColor(isDark: Boolean): Color = when (this) {
+    TaskCardColor.DEFAULT -> if (isDark) Color(0xFF2B3242) else Color(0xFFF1F4FA)
+    TaskCardColor.BLUE -> if (isDark) KeepBlueDark else KeepBlueLight
+    TaskCardColor.MINT -> if (isDark) KeepMintDark else KeepMintLight
+    TaskCardColor.AMBER -> if (isDark) KeepAmberDark else KeepAmberLight
+    TaskCardColor.CORAL -> if (isDark) KeepCoralDark else KeepCoralLight
+    TaskCardColor.LAVENDER -> if (isDark) KeepLavenderDark else KeepLavenderLight
+    TaskCardColor.SAGE -> if (isDark) KeepSageDark else KeepSageLight
 }
 
 @Composable

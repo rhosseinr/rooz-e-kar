@@ -27,15 +27,20 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -76,18 +81,24 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.data.DEFAULT_TASKS_LIST_ID
+import com.example.data.MAX_LABEL_LENGTH
 import com.example.data.MAX_NOTE_LENGTH
+import com.example.data.MAX_TASK_LABELS
 import com.example.data.MAX_TASK_STEPS
 import com.example.data.MAX_TITLE_LENGTH
 import com.example.data.RepeatRule
+import com.example.data.TaskCardColor
 import com.example.data.TodoList
 import com.example.data.TodoTask
 import com.example.notifications.ReminderScheduler
+import com.example.ui.components.containerColor
 import com.example.ui.components.dayStartEpochMs
 import com.example.ui.components.formatDueDateFa
 import com.example.ui.components.formatReminderTimeFa
 import com.example.ui.components.resolveOriginListName
+import com.example.ui.components.swatchColor
 import com.example.ui.components.toPersianDigits
+import com.example.ui.theme.LocalIsDarkTheme
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -96,10 +107,16 @@ import java.util.TimeZone
 fun TaskDetailSheet(
     task: TodoTask,
     lists: List<TodoList>,
+    availableLabels: List<String> = emptyList(),
     isSharedTask: Boolean = false,
     onDismiss: () -> Unit,
     onToggleComplete: () -> Unit,
     onToggleImportant: () -> Unit,
+    onTogglePin: () -> Unit = {},
+    onToggleArchive: () -> Unit = {},
+    onSetCardColor: (TaskCardColor) -> Unit = {},
+    onAddLabel: (String) -> Unit = {},
+    onRemoveLabel: (String) -> Unit = {},
     onSetMyDay: (Boolean) -> Unit,
     onUpdateTitle: (String) -> Unit,
     onUpdateNote: (String) -> Unit,
@@ -113,10 +130,12 @@ fun TaskDetailSheet(
     onDeleteTask: () -> Unit,
 ) {
     val context = LocalContext.current
+    val isDark = LocalIsDarkTheme.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var titleDraft by remember(task.id, task.title) { mutableStateOf(task.title) }
     var noteDraft by remember(task.id, task.note) { mutableStateOf(task.note) }
     var newStepDraft by remember { mutableStateOf("") }
+    var newLabelDraft by remember { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }
     var showReminderDatePicker by remember { mutableStateOf(false) }
     var showReminderTimePicker by remember { mutableStateOf(false) }
@@ -150,6 +169,7 @@ fun TaskDetailSheet(
     }
 
     val activeRule = RepeatRule.fromKey(task.repeatRule)
+    val activeCardColor = TaskCardColor.fromKey(task.cardColorKey)
 
     ModalBottomSheet(
         onDismissRequest = {
@@ -162,6 +182,11 @@ fun TaskDetailSheet(
             onDismiss()
         },
         sheetState = sheetState,
+        containerColor = if (activeCardColor == TaskCardColor.DEFAULT) {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        } else {
+            activeCardColor.containerColor()
+        },
     ) {
         Column(
             modifier = Modifier
@@ -230,6 +255,37 @@ fun TaskDetailSheet(
                         .weight(1f)
                         .testTag("detail_title_input"),
                 )
+
+                if (!isSharedTask) {
+                    IconButton(
+                        onClick = onTogglePin,
+                        modifier = Modifier.testTag("detail_pin_toggle"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PushPin,
+                            contentDescription = if (task.pinned) "برداشتن سنجاق" else "سنجاق کردن",
+                            tint = if (task.pinned) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                    IconButton(
+                        onClick = onToggleArchive,
+                        modifier = Modifier.testTag("detail_archive_toggle"),
+                    ) {
+                        Icon(
+                            imageVector = if (task.archived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
+                            contentDescription = if (task.archived) "بازگردانی از آرشیو" else "آرشیو",
+                            tint = if (task.archived) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
 
                 IconButton(
                     onClick = onToggleImportant,
@@ -617,6 +673,169 @@ fun TaskDetailSheet(
                                     onMoveToList(customList.id)
                                 },
                             )
+                        }
+                    }
+                }
+            }
+
+            // Card Color Picker (Google Keep style, personal tasks)
+            if (!isSharedTask) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Palette,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = "رنگ کارت (کیپ)",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        TaskCardColor.entries.forEach { option ->
+                            val selected = activeCardColor == option
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onSetCardColor(option) }
+                                    .testTag("card_color_${option.key}"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(option.swatchColor(isDark))
+                                        .border(
+                                            width = if (selected) 2.5.dp else 1.dp,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.outlineVariant
+                                            },
+                                            shape = CircleShape,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = option.labelFa,
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Labels Manager (Google Keep style)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Label,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = "برچسب‌ها (${task.labels.size.toPersianDigits()}/${MAX_TASK_LABELS.toPersianDigits()})",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                    }
+                    if (task.labels.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            task.labels.forEach { label ->
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { onRemoveLabel(label) },
+                                    label = { Text("#$label") },
+                                    trailingIcon = {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = "حذف برچسب",
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    val suggestions = availableLabels
+                        .filterNot { task.labels.contains(it) }
+                        .take(6)
+                    if (suggestions.isNotEmpty() && task.labels.size < MAX_TASK_LABELS) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            suggestions.forEach { s ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { onAddLabel(s) },
+                                    label = { Text("+ $s") },
+                                )
+                            }
+                        }
+                    }
+                    if (task.labels.size < MAX_TASK_LABELS) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            OutlinedTextField(
+                                value = newLabelDraft,
+                                onValueChange = { if (it.length <= MAX_LABEL_LENGTH) newLabelDraft = it },
+                                placeholder = { Text("برچسب جدید (مثلاً فوری، خرید)…") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        if (newLabelDraft.trim().isNotEmpty()) {
+                                            onAddLabel(newLabelDraft.trim())
+                                            newLabelDraft = ""
+                                        }
+                                    },
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("add_label_input"),
+                            )
+                            IconButton(
+                                onClick = {
+                                    if (newLabelDraft.trim().isNotEmpty()) {
+                                        onAddLabel(newLabelDraft.trim())
+                                        newLabelDraft = ""
+                                    }
+                                },
+                                enabled = newLabelDraft.trim().isNotEmpty(),
+                                modifier = Modifier.testTag("add_label_button"),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Add,
+                                    contentDescription = "افزودن برچسب",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                     }
                 }

@@ -3,12 +3,15 @@ package com.example.ui
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AppColorPalette
 import com.example.data.AppThemeMode
 import com.example.data.DEFAULT_TASKS_LIST_ID
 import com.example.data.ListColorOption
 import com.example.data.ListDestination
 import com.example.data.ListIconOption
+import com.example.data.MAX_LABEL_LENGTH
 import com.example.data.MAX_NOTE_LENGTH
+import com.example.data.MAX_TASK_LABELS
 import com.example.data.MAX_TASK_STEPS
 import com.example.data.MAX_TITLE_LENGTH
 import com.example.data.RepeatRule
@@ -17,9 +20,11 @@ import com.example.data.SharedListRepository
 import com.example.data.SharedTaskItem
 import com.example.data.SharedTodoList
 import com.example.data.SmartListType
+import com.example.data.TaskCardColor
 import com.example.data.TaskSortOption
 import com.example.data.TaskStep
 import com.example.data.ThemePreferences
+import com.example.data.ThemeSettings
 import com.example.data.TodoDataSource
 import com.example.data.TodoList
 import com.example.data.TodoTask
@@ -118,17 +123,33 @@ class MainViewModel(
             initialValue = AppThemeMode.SYSTEM,
         )
 
+    val themeSettings: StateFlow<ThemeSettings> = themePreferences.themeSettings
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = ThemeSettings(),
+        )
+
     private val _selectedDestination = MutableStateFlow<ListDestination?>(null)
     val selectedDestination: StateFlow<ListDestination?> = _selectedDestination.asStateFlow()
 
     private val _isSearchOpen = MutableStateFlow(false)
     val isSearchOpen: StateFlow<Boolean> = _isSearchOpen.asStateFlow()
 
+    private val _isSettingsOpen = MutableStateFlow(false)
+    val isSettingsOpen: StateFlow<Boolean> = _isSettingsOpen.asStateFlow()
+
+    private val _isStatisticsOpen = MutableStateFlow(false)
+    val isStatisticsOpen: StateFlow<Boolean> = _isStatisticsOpen.asStateFlow()
+
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
     private val _searchFilter = MutableStateFlow(SearchFilter.ALL)
     val searchFilter: StateFlow<SearchFilter> = _searchFilter.asStateFlow()
+
+    private val _searchSelectedLabel = MutableStateFlow<String?>(null)
+    val searchSelectedLabel: StateFlow<String?> = _searchSelectedLabel.asStateFlow()
 
     private val _sortOption = MutableStateFlow(TaskSortOption.IMPORTANCE)
     val sortOption: StateFlow<TaskSortOption> = _sortOption.asStateFlow()
@@ -150,6 +171,8 @@ class MainViewModel(
 
     fun openDestination(destination: ListDestination) {
         _isSearchOpen.value = false
+        _isSettingsOpen.value = false
+        _isStatisticsOpen.value = false
         _selectedDestination.value = destination
     }
 
@@ -158,12 +181,35 @@ class MainViewModel(
     }
 
     fun openSearch() {
+        _isSettingsOpen.value = false
+        _isStatisticsOpen.value = false
         _isSearchOpen.value = true
     }
 
     fun closeSearch() {
         _isSearchOpen.value = false
         _searchQuery.value = ""
+        _searchSelectedLabel.value = null
+    }
+
+    fun openSettings() {
+        _isSearchOpen.value = false
+        _isStatisticsOpen.value = false
+        _isSettingsOpen.value = true
+    }
+
+    fun closeSettings() {
+        _isSettingsOpen.value = false
+    }
+
+    fun openStatistics() {
+        _isSearchOpen.value = false
+        _isSettingsOpen.value = false
+        _isStatisticsOpen.value = true
+    }
+
+    fun closeStatistics() {
+        _isStatisticsOpen.value = false
     }
 
     fun updateSearchQuery(query: String) {
@@ -172,6 +218,10 @@ class MainViewModel(
 
     fun updateSearchFilter(filter: SearchFilter) {
         _searchFilter.value = filter
+    }
+
+    fun updateSearchLabel(label: String?) {
+        _searchSelectedLabel.value = label
     }
 
     fun updateSortOption(option: TaskSortOption) {
@@ -214,6 +264,47 @@ class MainViewModel(
     fun setThemeMode(mode: AppThemeMode) {
         viewModelScope.launch {
             themePreferences.setThemeMode(mode)
+        }
+    }
+
+    fun setDynamicColor(enabled: Boolean) {
+        viewModelScope.launch {
+            themePreferences.setDynamicColor(enabled)
+        }
+    }
+
+    fun setColorPalette(palette: AppColorPalette) {
+        viewModelScope.launch {
+            themePreferences.setColorPalette(palette)
+        }
+    }
+
+    fun setAmoledDark(enabled: Boolean) {
+        viewModelScope.launch {
+            themePreferences.setAmoledDark(enabled)
+        }
+    }
+
+    fun setGridView(enabled: Boolean) {
+        viewModelScope.launch {
+            themePreferences.setGridView(enabled)
+        }
+    }
+
+    fun toggleGridView() {
+        val next = !themeSettings.value.isGridView
+        setGridView(next)
+    }
+
+    fun setSmartListVisible(type: SmartListType, visible: Boolean) {
+        viewModelScope.launch {
+            themePreferences.setSmartListVisible(type, visible)
+        }
+    }
+
+    fun resetSmartListVisibility() {
+        viewModelScope.launch {
+            themePreferences.resetSmartListVisibility()
         }
     }
 
@@ -274,10 +365,18 @@ class MainViewModel(
         }
     }
 
-    fun addTaskForDestination(title: String, destination: ListDestination) {
-        val myDay = destination == ListDestination.Smart(SmartListType.MY_DAY)
-        val important = destination == ListDestination.Smart(SmartListType.IMPORTANT)
-        val dueDateMs = if (destination == ListDestination.Smart(SmartListType.PLANNED)) {
+    fun addTaskForDestination(
+        title: String,
+        destination: ListDestination,
+        overrideDueDateMs: Long? = null,
+        overrideImportant: Boolean = false,
+        overrideMyDay: Boolean = false,
+        overridePinned: Boolean = false,
+        overrideCardColor: TaskCardColor = TaskCardColor.DEFAULT,
+    ) {
+        val myDay = overrideMyDay || destination == ListDestination.Smart(SmartListType.MY_DAY)
+        val important = overrideImportant || destination == ListDestination.Smart(SmartListType.IMPORTANT)
+        val dueDateMs = overrideDueDateMs ?: if (destination == ListDestination.Smart(SmartListType.PLANNED)) {
             dayStartEpochMs(0)
         } else {
             null
@@ -295,6 +394,8 @@ class MainViewModel(
                 myDay = myDay,
                 important = important,
                 dueDateEpochMs = dueDateMs,
+                pinned = overridePinned,
+                cardColor = overrideCardColor,
             ).onFailure { err ->
                 _snackbarEvents.emit(SnackbarEvent.Message(err.localizedMessage ?: "خطا در افزودن کار"))
             }
@@ -336,6 +437,95 @@ class MainViewModel(
             ).onFailure { err ->
                 _snackbarEvents.emit(SnackbarEvent.Message(err.localizedMessage ?: "خطا در به‌روزرسانی"))
             }
+        }
+    }
+
+    fun toggleTaskPinned(task: TodoTask) {
+        val next = !task.pinned
+        viewModelScope.launch {
+            repository.updateTaskFields(
+                currentUserId,
+                task.id,
+                mapOf("pinned" to next),
+            ).onSuccess {
+                _snackbarEvents.emit(
+                    SnackbarEvent.Message(if (next) "سنجاق شد" else "از حالت سنجاق خارج شد"),
+                )
+            }.onFailure { err ->
+                _snackbarEvents.emit(SnackbarEvent.Message(err.localizedMessage ?: "خطا در سنجاق کردن"))
+            }
+        }
+    }
+
+    fun toggleTaskArchived(task: TodoTask) {
+        val next = !task.archived
+        viewModelScope.launch {
+            repository.updateTaskFields(
+                currentUserId,
+                task.id,
+                mapOf("archived" to next),
+            ).onSuccess {
+                if (next && _activeTaskDetailId.value == task.id) _activeTaskDetailId.value = null
+                _snackbarEvents.emit(
+                    SnackbarEvent.Message(if (next) "به آرشیو منتقل شد" else "از آرشیو بازگردانی شد"),
+                )
+            }.onFailure { err ->
+                _snackbarEvents.emit(SnackbarEvent.Message(err.localizedMessage ?: "خطا در آرشیو کردن"))
+            }
+        }
+    }
+
+    fun setTaskCardColor(task: TodoTask, color: TaskCardColor) {
+        viewModelScope.launch {
+            repository.updateTaskFields(
+                currentUserId,
+                task.id,
+                mapOf("cardColorKey" to color.key),
+            ).onFailure { err ->
+                _snackbarEvents.emit(SnackbarEvent.Message(err.localizedMessage ?: "خطا در تغییر رنگ کارت"))
+            }
+        }
+    }
+
+    fun addTaskLabel(task: TodoTask, rawLabel: String) {
+        val clean = rawLabel.trim().take(MAX_LABEL_LENGTH)
+        if (clean.isEmpty() || task.labels.size >= MAX_TASK_LABELS || task.labels.contains(clean)) return
+        val updated = task.labels + clean
+        viewModelScope.launch {
+            repository.updateTaskFields(currentUserId, task.id, mapOf("labels" to updated))
+                .onFailure { err ->
+                    _snackbarEvents.emit(SnackbarEvent.Message(err.localizedMessage ?: "خطا در افزودن برچسب"))
+                }
+        }
+    }
+
+    fun removeTaskLabel(task: TodoTask, label: String) {
+        val updated = task.labels.filterNot { it == label }
+        viewModelScope.launch {
+            repository.updateTaskFields(currentUserId, task.id, mapOf("labels" to updated))
+                .onFailure { err ->
+                    _snackbarEvents.emit(SnackbarEvent.Message(err.localizedMessage ?: "خطا در حذف برچسب"))
+                }
+        }
+    }
+
+    fun archiveCompletedTasks(tasksToArchive: List<TodoTask>) {
+        if (tasksToArchive.isEmpty()) return
+        viewModelScope.launch {
+            tasksToArchive.forEach { task ->
+                repository.updateTaskFields(currentUserId, task.id, mapOf("archived" to true))
+            }
+            _snackbarEvents.emit(SnackbarEvent.Message("${tasksToArchive.size} کار انجام‌شده آرشیو شد"))
+        }
+    }
+
+    fun deleteCompletedTasks(tasksToDelete: List<TodoTask>) {
+        if (tasksToDelete.isEmpty()) return
+        viewModelScope.launch {
+            tasksToDelete.forEach { task ->
+                repository.deleteTask(currentUserId, task.id)
+            }
+            _snackbarEvents.emit(SnackbarEvent.Message("${tasksToDelete.size} کار انجام‌شده حذف شد"))
         }
     }
 

@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,7 +13,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -20,6 +23,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -62,15 +66,17 @@ import com.example.notifications.ReminderScheduler
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.onGoogleSignInClicked
 import com.example.ui.auth.signOutUser
-import com.example.ui.components.AccountSettingsSheet
 import com.example.ui.components.CreateOrEditListDialog
 import com.example.ui.components.DeleteConfirmDialog
+import com.example.ui.components.RoozkarDrawerSheet
 import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.JoinSharedListDialog
 import com.example.ui.screens.SearchScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ShareListSheet
 import com.example.ui.screens.SharedListScreen
 import com.example.ui.screens.SignInPromptDialog
+import com.example.ui.screens.StatisticsScreen
 import com.example.ui.screens.TaskDetailSheet
 import com.example.ui.screens.TaskListScreen
 import com.example.ui.screens.toDisplayTask
@@ -88,16 +94,18 @@ fun RoozkarApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val themePreferences = remember(context) { ThemePreferences(context) }
-    val themeMode by themePreferences.themeMode.collectAsStateWithLifecycle(initialValue = AppThemeMode.SYSTEM)
+    val themeSettings by themePreferences.themeSettings.collectAsStateWithLifecycle(
+        initialValue = com.example.data.ThemeSettings(),
+    )
     val isGuestMode by themePreferences.isGuestMode.collectAsStateWithLifecycle(initialValue = false)
 
-    val darkTheme = when (themeMode) {
+    val darkTheme = when (themeSettings.themeMode) {
         AppThemeMode.SYSTEM -> isSystemInDarkTheme()
         AppThemeMode.LIGHT -> false
         AppThemeMode.DARK -> true
     }
 
-    RoozkarTheme(darkTheme = darkTheme) {
+    RoozkarTheme(settings = themeSettings, darkTheme = darkTheme) {
         var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
         DisposableEffect(Unit) {
             val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -201,11 +209,14 @@ private fun MainWorkspace(
     val listsUiState by mainViewModel.listsState.collectAsStateWithLifecycle()
     val tasksUiState by mainViewModel.tasksState.collectAsStateWithLifecycle()
     val sharedLists by mainViewModel.sharedListsState.collectAsStateWithLifecycle()
-    val themeMode by mainViewModel.themeMode.collectAsStateWithLifecycle()
+    val themeSettings by mainViewModel.themeSettings.collectAsStateWithLifecycle()
     val selectedDestination by mainViewModel.selectedDestination.collectAsStateWithLifecycle()
     val isSearchOpen by mainViewModel.isSearchOpen.collectAsStateWithLifecycle()
+    val isSettingsOpen by mainViewModel.isSettingsOpen.collectAsStateWithLifecycle()
+    val isStatisticsOpen by mainViewModel.isStatisticsOpen.collectAsStateWithLifecycle()
     val searchQuery by mainViewModel.searchQuery.collectAsStateWithLifecycle()
     val searchFilter by mainViewModel.searchFilter.collectAsStateWithLifecycle()
+    val searchSelectedLabel by mainViewModel.searchSelectedLabel.collectAsStateWithLifecycle()
     val sortOption by mainViewModel.sortOption.collectAsStateWithLifecycle()
     val showCompleted by mainViewModel.showCompleted.collectAsStateWithLifecycle()
     val activeTaskDetailId by mainViewModel.activeTaskDetailId.collectAsStateWithLifecycle()
@@ -213,6 +224,7 @@ private fun MainWorkspace(
     val openShareSheetListId by mainViewModel.openShareSheetListId.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -220,9 +232,12 @@ private fun MainWorkspace(
     var showCreateListDialog by remember { mutableStateOf(false) }
     var editingList by remember { mutableStateOf<TodoList?>(null) }
     var deletingList by remember { mutableStateOf<TodoList?>(null) }
-    var showAccountSheet by remember { mutableStateOf(false) }
     var showJoinDialog by remember { mutableStateOf(false) }
     var showSignInForShareDialog by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = drawerState.isOpen) {
+        scope.launch { drawerState.close() }
+    }
 
     val triggerGoogleSignIn: () -> Unit = {
         onGoogleSignInClicked(
@@ -260,6 +275,7 @@ private fun MainWorkspace(
 
     val lists = (listsUiState as? UiState.Success)?.data ?: emptyList()
     val tasks = (tasksUiState as? UiState.Success)?.data ?: emptyList()
+    val allLabels = remember(tasks) { tasks.flatMap { it.labels }.distinct().sorted() }
     val activeTask = activeTaskDetailId?.let { id -> tasks.firstOrNull { it.id == id } }
     val activeSharedList = openShareSheetListId?.let { sid -> sharedLists.firstOrNull { it.id == sid } }
 
@@ -296,10 +312,60 @@ private fun MainWorkspace(
         }
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-    ) { _ ->
-        when {
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = !isSettingsOpen &&
+            !isSearchOpen &&
+            !isStatisticsOpen &&
+            listsUiState is UiState.Success &&
+            tasksUiState is UiState.Success,
+        drawerContent = {
+            RoozkarDrawerSheet(
+                displayName = displayName,
+                email = email,
+                isGuest = isGuest,
+                tasks = tasks,
+                themeSettings = themeSettings,
+                selectedDestination = selectedDestination,
+                onSelectDestination = { dest ->
+                    scope.launch { drawerState.close() }
+                    mainViewModel.openDestination(dest)
+                },
+                onOpenSearch = {
+                    scope.launch { drawerState.close() }
+                    mainViewModel.openSearch()
+                },
+                onCreateList = {
+                    scope.launch { drawerState.close() }
+                    showCreateListDialog = true
+                },
+                onJoinSharedList = {
+                    scope.launch { drawerState.close() }
+                    handleOpenJoinDialog()
+                },
+                onOpenStatistics = {
+                    scope.launch { drawerState.close() }
+                    mainViewModel.openStatistics()
+                },
+                onOpenSettings = {
+                    scope.launch { drawerState.close() }
+                    mainViewModel.openSettings()
+                },
+                onSignInClick = {
+                    scope.launch { drawerState.close() }
+                    triggerGoogleSignIn()
+                },
+                onSignOutClick = {
+                    scope.launch { drawerState.close() }
+                    signOutUser(credentialManager, scope)
+                },
+            )
+        },
+    ) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        ) { _ ->
+            when {
             listsUiState is UiState.Loading || tasksUiState is UiState.Loading -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -332,7 +398,11 @@ private fun MainWorkspace(
             else -> {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val isWideLayout = maxWidth >= 840.dp
-                    val effectiveDest = selectedDestination ?: ListDestination.Smart(SmartListType.MY_DAY)
+                    val defaultSmartType = remember(themeSettings.hiddenSmartListKeys) {
+                        SmartListType.entries.firstOrNull { themeSettings.isSmartListVisible(it) }
+                            ?: SmartListType.MY_DAY
+                    }
+                    val effectiveDest = selectedDestination ?: ListDestination.Smart(defaultSmartType)
 
                     val renderDetailPane: @Composable (ListDestination, Boolean, Modifier) -> Unit =
                         { dest, showBack, mod ->
@@ -366,23 +436,33 @@ private fun MainWorkspace(
                                             allTasks = tasks,
                                             sortOption = sortOption,
                                             showCompleted = showCompleted,
+                                            isGridView = themeSettings.isGridView,
                                             showBackButton = showBack,
                                             onBack = mainViewModel::closeDestination,
                                             onChangeSort = mainViewModel::updateSortOption,
+                                            onToggleGridView = mainViewModel::toggleGridView,
                                             onToggleShowCompleted = mainViewModel::toggleShowCompleted,
-                                            onAddTask = { title ->
+                                            onAddTask = { title, opts ->
                                                 mainViewModel.addTaskForDestination(
-                                                    title,
-                                                    ListDestination.Smart(SmartListType.MY_DAY),
+                                                    title = title,
+                                                    destination = ListDestination.Smart(SmartListType.MY_DAY),
+                                                    overrideDueDateMs = opts.dueDateEpochMs,
+                                                    overrideImportant = opts.important,
+                                                    overrideMyDay = opts.myDay,
+                                                    overridePinned = opts.pinned,
+                                                    overrideCardColor = opts.cardColor,
                                                 )
                                             },
                                             onToggleComplete = mainViewModel::toggleTaskCompleted,
                                             onToggleImportant = mainViewModel::toggleTaskImportant,
+                                            onToggleArchive = mainViewModel::toggleTaskArchived,
                                             onAddToMyDay = { mainViewModel.setTaskMyDay(it, true) },
                                             onOpenTaskDetail = { mainViewModel.openTaskDetail(it.id) },
                                             onEditCurrentList = { editingList = it },
                                             onDeleteCurrentList = { deletingList = it },
                                             onShareCurrentList = handleShareCustomList,
+                                            onArchiveCompletedTasks = mainViewModel::archiveCompletedTasks,
+                                            onDeleteCompletedTasks = mainViewModel::deleteCompletedTasks,
                                             modifier = mod,
                                         )
                                     }
@@ -394,18 +474,33 @@ private fun MainWorkspace(
                                         allTasks = tasks,
                                         sortOption = sortOption,
                                         showCompleted = showCompleted,
+                                        isGridView = themeSettings.isGridView,
                                         showBackButton = showBack,
                                         onBack = mainViewModel::closeDestination,
                                         onChangeSort = mainViewModel::updateSortOption,
+                                        onToggleGridView = mainViewModel::toggleGridView,
                                         onToggleShowCompleted = mainViewModel::toggleShowCompleted,
-                                        onAddTask = { title -> mainViewModel.addTaskForDestination(title, dest) },
+                                        onAddTask = { title, opts ->
+                                            mainViewModel.addTaskForDestination(
+                                                title = title,
+                                                destination = dest,
+                                                overrideDueDateMs = opts.dueDateEpochMs,
+                                                overrideImportant = opts.important,
+                                                overrideMyDay = opts.myDay,
+                                                overridePinned = opts.pinned,
+                                                overrideCardColor = opts.cardColor,
+                                            )
+                                        },
                                         onToggleComplete = mainViewModel::toggleTaskCompleted,
                                         onToggleImportant = mainViewModel::toggleTaskImportant,
+                                        onToggleArchive = mainViewModel::toggleTaskArchived,
                                         onAddToMyDay = { mainViewModel.setTaskMyDay(it, true) },
                                         onOpenTaskDetail = { mainViewModel.openTaskDetail(it.id) },
                                         onEditCurrentList = { editingList = it },
                                         onDeleteCurrentList = { deletingList = it },
                                         onShareCurrentList = handleShareCustomList,
+                                        onArchiveCompletedTasks = mainViewModel::archiveCompletedTasks,
+                                        onDeleteCompletedTasks = mainViewModel::deleteCompletedTasks,
                                         modifier = mod,
                                     )
                                 }
@@ -423,9 +518,12 @@ private fun MainWorkspace(
                                 tasks = tasks,
                                 selectedDestination = effectiveDest,
                                 isWideLayout = true,
+                                hiddenSmartListKeys = themeSettings.hiddenSmartListKeys,
                                 onSelectDestination = { mainViewModel.openDestination(it) },
                                 onOpenSearch = { mainViewModel.openSearch() },
-                                onOpenAccount = { showAccountSheet = true },
+                                onOpenStatistics = { mainViewModel.openStatistics() },
+                                onOpenThemeSettings = { mainViewModel.openSettings() },
+                                onOpenAccount = { scope.launch { drawerState.open() } },
                                 onCreateListClick = { showCreateListDialog = true },
                                 onEditListClick = { editingList = it },
                                 onDeleteListClick = { deletingList = it },
@@ -434,34 +532,95 @@ private fun MainWorkspace(
                                 modifier = Modifier.width(340.dp).fillMaxHeight(),
                             )
                             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            if (isSearchOpen) {
-                                SearchScreen(
-                                    query = searchQuery,
-                                    filter = searchFilter,
-                                    lists = lists,
-                                    allTasks = tasks,
-                                    onQueryChange = mainViewModel::updateSearchQuery,
-                                    onFilterChange = mainViewModel::updateSearchFilter,
-                                    onBack = mainViewModel::closeSearch,
-                                    onToggleComplete = mainViewModel::toggleTaskCompleted,
-                                    onToggleImportant = mainViewModel::toggleTaskImportant,
-                                    onOpenTaskDetail = { mainViewModel.openTaskDetail(it.id) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            } else {
-                                renderDetailPane(effectiveDest, false, Modifier.weight(1f))
+                            when {
+                                isStatisticsOpen -> {
+                                    StatisticsScreen(
+                                        tasks = tasks,
+                                        lists = lists,
+                                        onBack = mainViewModel::closeStatistics,
+                                        onOpenTaskDetail = { mainViewModel.openTaskDetail(it.id) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                isSettingsOpen -> {
+                                    SettingsScreen(
+                                        displayName = displayName,
+                                        email = email,
+                                        isGuest = isGuest,
+                                        settings = themeSettings,
+                                        onBack = mainViewModel::closeSettings,
+                                        onSelectThemeMode = mainViewModel::setThemeMode,
+                                        onToggleDynamicColor = mainViewModel::setDynamicColor,
+                                        onSelectPalette = mainViewModel::setColorPalette,
+                                        onToggleAmoledDark = mainViewModel::setAmoledDark,
+                                        onToggleGridView = mainViewModel::setGridView,
+                                        onToggleSmartListVisible = mainViewModel::setSmartListVisible,
+                                        onResetSmartLists = mainViewModel::resetSmartListVisibility,
+                                        onSignInClick = triggerGoogleSignIn,
+                                        onSignOutClick = { signOutUser(credentialManager, scope) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                isSearchOpen -> {
+                                    SearchScreen(
+                                        query = searchQuery,
+                                        filter = searchFilter,
+                                        selectedLabel = searchSelectedLabel,
+                                        lists = lists,
+                                        allTasks = tasks,
+                                        onQueryChange = mainViewModel::updateSearchQuery,
+                                        onFilterChange = mainViewModel::updateSearchFilter,
+                                        onLabelChange = mainViewModel::updateSearchLabel,
+                                        onBack = mainViewModel::closeSearch,
+                                        onToggleComplete = mainViewModel::toggleTaskCompleted,
+                                        onToggleImportant = mainViewModel::toggleTaskImportant,
+                                        onOpenTaskDetail = { mainViewModel.openTaskDetail(it.id) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                else -> {
+                                    renderDetailPane(effectiveDest, false, Modifier.weight(1f))
+                                }
                             }
                         }
                     } else {
                         when {
+                            isStatisticsOpen -> {
+                                StatisticsScreen(
+                                    tasks = tasks,
+                                    lists = lists,
+                                    onBack = mainViewModel::closeStatistics,
+                                    onOpenTaskDetail = { mainViewModel.openTaskDetail(it.id) },
+                                )
+                            }
+                            isSettingsOpen -> {
+                                SettingsScreen(
+                                    displayName = displayName,
+                                    email = email,
+                                    isGuest = isGuest,
+                                    settings = themeSettings,
+                                    onBack = mainViewModel::closeSettings,
+                                    onSelectThemeMode = mainViewModel::setThemeMode,
+                                    onToggleDynamicColor = mainViewModel::setDynamicColor,
+                                    onSelectPalette = mainViewModel::setColorPalette,
+                                    onToggleAmoledDark = mainViewModel::setAmoledDark,
+                                    onToggleGridView = mainViewModel::setGridView,
+                                    onToggleSmartListVisible = mainViewModel::setSmartListVisible,
+                                    onResetSmartLists = mainViewModel::resetSmartListVisibility,
+                                    onSignInClick = triggerGoogleSignIn,
+                                    onSignOutClick = { signOutUser(credentialManager, scope) },
+                                )
+                            }
                             isSearchOpen -> {
                                 SearchScreen(
                                     query = searchQuery,
                                     filter = searchFilter,
+                                    selectedLabel = searchSelectedLabel,
                                     lists = lists,
                                     allTasks = tasks,
                                     onQueryChange = mainViewModel::updateSearchQuery,
                                     onFilterChange = mainViewModel::updateSearchFilter,
+                                    onLabelChange = mainViewModel::updateSearchLabel,
                                     onBack = mainViewModel::closeSearch,
                                     onToggleComplete = mainViewModel::toggleTaskCompleted,
                                     onToggleImportant = mainViewModel::toggleTaskImportant,
@@ -481,9 +640,12 @@ private fun MainWorkspace(
                                     tasks = tasks,
                                     selectedDestination = null,
                                     isWideLayout = false,
+                                    hiddenSmartListKeys = themeSettings.hiddenSmartListKeys,
                                     onSelectDestination = { mainViewModel.openDestination(it) },
                                     onOpenSearch = { mainViewModel.openSearch() },
-                                    onOpenAccount = { showAccountSheet = true },
+                                    onOpenStatistics = { mainViewModel.openStatistics() },
+                                    onOpenThemeSettings = { mainViewModel.openSettings() },
+                                    onOpenAccount = { scope.launch { drawerState.open() } },
                                     onCreateListClick = { showCreateListDialog = true },
                                     onEditListClick = { editingList = it },
                                     onDeleteListClick = { deletingList = it },
@@ -496,6 +658,7 @@ private fun MainWorkspace(
                 }
             }
         }
+    }
     }
 
     if (showCreateListDialog) {
@@ -534,24 +697,7 @@ private fun MainWorkspace(
         )
     }
 
-    if (showAccountSheet) {
-        AccountSettingsSheet(
-            displayName = displayName,
-            email = email,
-            isGuest = isGuest,
-            themeMode = themeMode,
-            onSelectTheme = mainViewModel::setThemeMode,
-            onSignInClick = {
-                showAccountSheet = false
-                triggerGoogleSignIn()
-            },
-            onSignOut = {
-                showAccountSheet = false
-                signOutUser(credentialManager, scope)
-            },
-            onDismiss = { showAccountSheet = false },
-        )
-    }
+
 
     if (showJoinDialog) {
         JoinSharedListDialog(
@@ -591,9 +737,15 @@ private fun MainWorkspace(
         TaskDetailSheet(
             task = task,
             lists = lists,
+            availableLabels = allLabels,
             onDismiss = mainViewModel::closeTaskDetail,
             onToggleComplete = { mainViewModel.toggleTaskCompleted(task) },
             onToggleImportant = { mainViewModel.toggleTaskImportant(task) },
+            onTogglePin = { mainViewModel.toggleTaskPinned(task) },
+            onToggleArchive = { mainViewModel.toggleTaskArchived(task) },
+            onSetCardColor = { mainViewModel.setTaskCardColor(task, it) },
+            onAddLabel = { mainViewModel.addTaskLabel(task, it) },
+            onRemoveLabel = { mainViewModel.removeTaskLabel(task, it) },
             onSetMyDay = { mainViewModel.setTaskMyDay(task, it) },
             onUpdateTitle = { mainViewModel.updateTaskTitle(task, it) },
             onUpdateNote = { mainViewModel.updateTaskNote(task, it) },

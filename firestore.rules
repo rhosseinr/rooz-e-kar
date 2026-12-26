@@ -57,6 +57,10 @@ service cloud.firestore {
              step.done is bool;
     }
 
+    function isValidCardColor(c) {
+      return c is string && c in ['DEFAULT', 'BLUE', 'MINT', 'AMBER', 'CORAL', 'LAVENDER', 'SAGE'];
+    }
+
     function isValidTodoTask(data, userId) {
       return data.userId is string && data.userId == userId &&
              data.listId is string && isValidId(data.listId) &&
@@ -65,6 +69,10 @@ service cloud.firestore {
              data.completed is bool &&
              data.important is bool &&
              data.myDay is bool &&
+             (!('pinned' in data) || data.pinned is bool) &&
+             (!('archived' in data) || data.archived is bool) &&
+             (!('cardColorKey' in data) || isValidCardColor(data.cardColorKey)) &&
+             (!('labels' in data) || (data.labels is list && data.labels.size() <= 10 && (data.labels.size() == 0 || (data.labels[0] is string && data.labels[0].size() >= 1 && data.labels[0].size() <= 30)))) &&
              (!('dueDateEpochMs' in data) || data.dueDateEpochMs == null || (data.dueDateEpochMs is int && data.dueDateEpochMs >= 0)) &&
              (!('reminderAtEpochMs' in data) || data.reminderAtEpochMs == null || (data.reminderAtEpochMs is int && data.reminderAtEpochMs >= 0)) &&
              (!('completedAtEpochMs' in data) || data.completedAtEpochMs == null || (data.completedAtEpochMs is int && data.completedAtEpochMs >= 0)) &&
@@ -155,7 +163,7 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
                        isValidId(taskId) &&
                        incoming().keys().hasAll(['userId', 'listId', 'title', 'note', 'completed', 'important', 'myDay', 'repeatRule', 'steps', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'listId', 'title', 'note', 'completed', 'important', 'myDay', 'dueDateEpochMs', 'reminderAtEpochMs', 'repeatRule', 'steps', 'completedAtEpochMs', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'listId', 'title', 'note', 'completed', 'important', 'myDay', 'pinned', 'archived', 'cardColorKey', 'labels', 'dueDateEpochMs', 'reminderAtEpochMs', 'repeatRule', 'steps', 'completedAtEpochMs', 'createdAt', 'updatedAt']) &&
                        isValidTodoTask(incoming(), userId);
 
       allow update: if isOwner(userId) &&
@@ -163,7 +171,7 @@ service cloud.firestore {
                        isValidTodoTask(incoming(), userId) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['listId', 'title', 'note', 'completed', 'important', 'myDay', 'dueDateEpochMs', 'reminderAtEpochMs', 'repeatRule', 'steps', 'completedAtEpochMs', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['listId', 'title', 'note', 'completed', 'important', 'myDay', 'pinned', 'archived', 'cardColorKey', 'labels', 'dueDateEpochMs', 'reminderAtEpochMs', 'repeatRule', 'steps', 'completedAtEpochMs', 'updatedAt']);
 
       allow delete: if isOwner(userId) && isValidId(taskId);
     }

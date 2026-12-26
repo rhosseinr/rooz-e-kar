@@ -43,6 +43,10 @@ interface TodoDataSource {
         repeatRule: RepeatRule = RepeatRule.NONE,
         note: String = "",
         steps: List<TaskStep> = emptyList(),
+        pinned: Boolean = false,
+        archived: Boolean = false,
+        cardColor: TaskCardColor = TaskCardColor.DEFAULT,
+        labels: List<String> = emptyList(),
     ): Result<String>
 
     suspend fun updateTaskFields(

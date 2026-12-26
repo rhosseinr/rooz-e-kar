@@ -32,6 +32,10 @@ data class LocalTodoTaskEntity(
     val completed: Boolean,
     val important: Boolean,
     val myDay: Boolean,
+    val pinned: Boolean = false,
+    val archived: Boolean = false,
+    val cardColorKey: String = "DEFAULT",
+    val labelsJson: String = "[]",
     val dueDateEpochMs: Long?,
     val reminderAtEpochMs: Long? = null,
     val repeatRule: String,
@@ -82,7 +86,7 @@ interface LocalTodoDao {
 
 @Database(
     entities = [LocalTodoListEntity::class, LocalTodoTaskEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class LocalAppDatabase : RoomDatabase() {
@@ -92,6 +96,15 @@ abstract class LocalAppDatabase : RoomDatabase() {
         private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE local_tasks ADD COLUMN reminderAtEpochMs INTEGER")
+            }
+        }
+
+        private val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE local_tasks ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE local_tasks ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE local_tasks ADD COLUMN cardColorKey TEXT NOT NULL DEFAULT 'DEFAULT'")
+                db.execSQL("ALTER TABLE local_tasks ADD COLUMN labelsJson TEXT NOT NULL DEFAULT '[]'")
             }
         }
 
@@ -105,7 +118,7 @@ abstract class LocalAppDatabase : RoomDatabase() {
                     LocalAppDatabase::class.java,
                     "roozkar_guest.db",
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

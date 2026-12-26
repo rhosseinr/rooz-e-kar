@@ -3,11 +3,14 @@ package com.example.data.local
 import com.example.data.DEFAULT_TASKS_LIST_ID
 import com.example.data.ListColorOption
 import com.example.data.ListIconOption
+import com.example.data.MAX_LABEL_LENGTH
 import com.example.data.MAX_LIST_NAME_LENGTH
 import com.example.data.MAX_NOTE_LENGTH
+import com.example.data.MAX_TASK_LABELS
 import com.example.data.MAX_TASK_STEPS
 import com.example.data.MAX_TITLE_LENGTH
 import com.example.data.RepeatRule
+import com.example.data.TaskCardColor
 import com.example.data.TaskStep
 import com.example.data.TodoDataSource
 import com.example.data.TodoList
@@ -57,6 +60,10 @@ class LocalTodoRepository(
                     completed = entity.completed,
                     important = entity.important,
                     myDay = entity.myDay,
+                    pinned = entity.pinned,
+                    archived = entity.archived,
+                    cardColorKey = TaskCardColor.fromKey(entity.cardColorKey).key,
+                    labels = decodeLabels(entity.labelsJson),
                     dueDateEpochMs = entity.dueDateEpochMs,
                     reminderAtEpochMs = entity.reminderAtEpochMs,
                     repeatRule = RepeatRule.fromKey(entity.repeatRule).key,
@@ -148,6 +155,10 @@ class LocalTodoRepository(
         repeatRule: RepeatRule,
         note: String,
         steps: List<TaskStep>,
+        pinned: Boolean,
+        archived: Boolean,
+        cardColor: TaskCardColor,
+        labels: List<String>,
     ): Result<String> = try {
         val cleanTitle = title.trim().take(MAX_TITLE_LENGTH)
         require(cleanTitle.isNotEmpty()) { "عنوان کار نمی‌تواند خالی باشد." }
@@ -162,6 +173,10 @@ class LocalTodoRepository(
                 completed = false,
                 important = important,
                 myDay = myDay,
+                pinned = pinned,
+                archived = archived,
+                cardColorKey = cardColor.key,
+                labelsJson = encodeLabels(labels),
                 dueDateEpochMs = dueDateEpochMs,
                 reminderAtEpochMs = reminderAtEpochMs,
                 repeatRule = repeatRule.key,
@@ -189,6 +204,10 @@ class LocalTodoRepository(
         var listId = existing.listId
         var important = existing.important
         var myDay = existing.myDay
+        var pinned = existing.pinned
+        var archived = existing.archived
+        var cardColorKey = existing.cardColorKey
+        var labelsJson = existing.labelsJson
         var completed = existing.completed
         var dueDate = existing.dueDateEpochMs
         var reminderAt = existing.reminderAtEpochMs
@@ -203,6 +222,12 @@ class LocalTodoRepository(
                 "listId" -> if (value is String) listId = value.ifBlank { DEFAULT_TASKS_LIST_ID }
                 "important" -> if (value is Boolean) important = value
                 "myDay" -> if (value is Boolean) myDay = value
+                "pinned" -> if (value is Boolean) pinned = value
+                "archived" -> if (value is Boolean) archived = value
+                "cardColorKey" -> if (value is String) cardColorKey = TaskCardColor.fromKey(value).key
+                "labels" -> if (value is List<*>) {
+                    labelsJson = encodeLabels(value.filterIsInstance<String>())
+                }
                 "completed" -> if (value is Boolean) completed = value
                 "dueDateEpochMs" -> dueDate = when (value) {
                     is Long -> value
@@ -243,6 +268,10 @@ class LocalTodoRepository(
                 listId = listId,
                 important = important,
                 myDay = myDay,
+                pinned = pinned,
+                archived = archived,
+                cardColorKey = cardColorKey,
+                labelsJson = labelsJson,
                 completed = completed,
                 dueDateEpochMs = dueDate,
                 reminderAtEpochMs = reminderAt,
@@ -289,6 +318,10 @@ class LocalTodoRepository(
                 repeatRule = rule,
                 note = existing.note,
                 steps = resetSteps,
+                pinned = existing.pinned,
+                archived = false,
+                cardColor = TaskCardColor.fromKey(existing.cardColorKey),
+                labels = decodeLabels(existing.labelsJson),
             )
             spawnedNext = true
         }
@@ -320,6 +353,10 @@ class LocalTodoRepository(
             repeatRule = RepeatRule.fromKey(task.repeatRule),
             note = task.note,
             steps = task.steps,
+            pinned = task.pinned,
+            archived = task.archived,
+            cardColor = TaskCardColor.fromKey(task.cardColorKey),
+            labels = task.labels,
         )
 
     override fun serializeSteps(steps: List<TaskStep>): List<Map<String, Any>> =
@@ -369,6 +406,10 @@ class LocalTodoRepository(
                 repeatRule = RepeatRule.fromKey(localTask.repeatRule),
                 note = localTask.note,
                 steps = decodeSteps(localTask.stepsJson),
+                pinned = localTask.pinned,
+                archived = localTask.archived,
+                cardColor = TaskCardColor.fromKey(localTask.cardColorKey),
+                labels = decodeLabels(localTask.labelsJson),
             )
             if (res.isSuccess) migratedCount++
         }
@@ -406,6 +447,31 @@ class LocalTodoRepository(
                     }
                 }
             }.take(MAX_TASK_STEPS)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun encodeLabels(labels: List<String>): String {
+        val array = JSONArray()
+        labels.map { it.trim().take(MAX_LABEL_LENGTH) }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(MAX_TASK_LABELS)
+            .forEach { array.put(it) }
+        return array.toString()
+    }
+
+    private fun decodeLabels(json: String): List<String> {
+        if (json.isBlank()) return emptyList()
+        return try {
+            val array = JSONArray(json)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val item = array.optString(i).trim()
+                    if (item.isNotEmpty()) add(item.take(MAX_LABEL_LENGTH))
+                }
+            }.distinct().take(MAX_TASK_LABELS)
         } catch (_: Exception) {
             emptyList()
         }
