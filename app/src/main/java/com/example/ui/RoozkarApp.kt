@@ -222,6 +222,8 @@ private fun MainWorkspace(
     val activeTaskDetailId by mainViewModel.activeTaskDetailId.collectAsStateWithLifecycle()
     val activeSharedTaskRef by mainViewModel.activeSharedTaskRef.collectAsStateWithLifecycle()
     val openShareSheetListId by mainViewModel.openShareSheetListId.collectAsStateWithLifecycle()
+    val githubRepoSlug by mainViewModel.githubRepoSlug.collectAsStateWithLifecycle()
+    val githubReleaseState by mainViewModel.githubReleaseState.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -556,6 +558,11 @@ private fun MainWorkspace(
                                         onToggleGridView = mainViewModel::setGridView,
                                         onToggleSmartListVisible = mainViewModel::setSmartListVisible,
                                         onResetSmartLists = mainViewModel::resetSmartListVisibility,
+                                        githubRepoSlug = githubRepoSlug,
+                                        githubReleaseState = githubReleaseState,
+                                        onSaveAndCheckGitHubRepo = mainViewModel::saveAndCheckGitHubRepo,
+                                        onCheckGitHubUpdates = { mainViewModel.checkGitHubUpdates() },
+                                        onClearGitHubRepo = mainViewModel::clearGitHubRepo,
                                         onSignInClick = triggerGoogleSignIn,
                                         onSignOutClick = { signOutUser(credentialManager, scope) },
                                         modifier = Modifier.weight(1f),
@@ -607,6 +614,11 @@ private fun MainWorkspace(
                                     onToggleGridView = mainViewModel::setGridView,
                                     onToggleSmartListVisible = mainViewModel::setSmartListVisible,
                                     onResetSmartLists = mainViewModel::resetSmartListVisibility,
+                                    githubRepoSlug = githubRepoSlug,
+                                    githubReleaseState = githubReleaseState,
+                                    onSaveAndCheckGitHubRepo = mainViewModel::saveAndCheckGitHubRepo,
+                                    onCheckGitHubUpdates = { mainViewModel.checkGitHubUpdates() },
+                                    onClearGitHubRepo = mainViewModel::clearGitHubRepo,
                                     onSignInClick = triggerGoogleSignIn,
                                     onSignOutClick = { signOutUser(credentialManager, scope) },
                                 )

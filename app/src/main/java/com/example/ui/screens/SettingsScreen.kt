@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Swipe
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -88,6 +89,7 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.data.AppColorPalette
 import com.example.data.AppThemeMode
+import com.example.data.GitHubReleaseUiState
 import com.example.data.SmartListType
 import com.example.data.ThemeSettings
 import com.example.notifications.ReminderScheduler
@@ -99,6 +101,7 @@ private enum class SettingsPage(val titleFa: String) {
     APPEARANCE("نمایش و تم"),
     HOME_LAYOUT("صفحه اصلی و چیدمان"),
     NOTIFICATIONS("اعلان‌ها و یادآورها"),
+    UPDATES("به‌روزرسانی و نسخه‌ها"),
     ABOUT("درباره روزکار"),
 }
 
@@ -117,6 +120,11 @@ fun SettingsScreen(
     onToggleGridView: (Boolean) -> Unit,
     onToggleSmartListVisible: (SmartListType, Boolean) -> Unit,
     onResetSmartLists: () -> Unit,
+    githubRepoSlug: String,
+    githubReleaseState: GitHubReleaseUiState,
+    onSaveAndCheckGitHubRepo: (String) -> Unit,
+    onCheckGitHubUpdates: () -> Unit,
+    onClearGitHubRepo: () -> Unit,
     onSignInClick: () -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -248,6 +256,8 @@ fun SettingsScreen(
                                 isGuest = isGuest,
                                 settings = settings,
                                 hasNotifPermission = hasNotifPermission,
+                                githubRepoSlug = githubRepoSlug,
+                                githubReleaseState = githubReleaseState,
                                 onOpenPage = { currentPage = it },
                             )
                             SettingsPage.ACCOUNT -> AccountCategoryContent(
@@ -284,6 +294,13 @@ fun SettingsScreen(
                                     context.startActivity(intent)
                                 },
                             )
+                            SettingsPage.UPDATES -> GitHubReleasesCategoryContent(
+                                savedRepoSlug = githubRepoSlug,
+                                releaseState = githubReleaseState,
+                                onSaveAndCheck = onSaveAndCheckGitHubRepo,
+                                onCheckAgain = onCheckGitHubUpdates,
+                                onClearRepo = onClearGitHubRepo,
+                            )
                             SettingsPage.ABOUT -> AboutCategoryContent(isGuest = isGuest)
                         }
                     }
@@ -300,6 +317,8 @@ private fun SettingsHubContent(
     isGuest: Boolean,
     settings: ThemeSettings,
     hasNotifPermission: Boolean,
+    githubRepoSlug: String,
+    githubReleaseState: GitHubReleaseUiState,
     onOpenPage: (SettingsPage) -> Unit,
 ) {
     val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -415,6 +434,27 @@ private fun SettingsHubContent(
 
     // Group 3: App Info
     SettingsGroupSection(title = "برنامه") {
+        val updatesSubtitle = when {
+            githubReleaseState is GitHubReleaseUiState.Success && githubReleaseState.hasUpdate ->
+                "نسخه جدید در گیت‌هاب موجود است"
+            githubReleaseState is GitHubReleaseUiState.Success ->
+                "نسخه ${BuildConfig.VERSION_NAME.toPersianDigits()} • به‌روز است"
+            githubRepoSlug.isNotBlank() -> githubRepoSlug
+            else -> "بررسی و دانلود نسخه‌ها از GitHub Releases"
+        }
+        SettingsCategoryRow(
+            icon = Icons.Rounded.SystemUpdate,
+            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+            title = "به‌روزرسانی و نسخه‌ها",
+            subtitle = updatesSubtitle,
+            onClick = { onOpenPage(SettingsPage.UPDATES) },
+            testTag = "settings_cat_updates",
+        )
+        HorizontalDivider(
+            modifier = Modifier.padding(start = 70.dp, end = 16.dp),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+        )
         SettingsCategoryRow(
             icon = Icons.Rounded.Info,
             iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,

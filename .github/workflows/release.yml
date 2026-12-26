@@ -1,0 +1,175 @@
+name: Android GitHub Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        type: string
+      prerelease:
+        description: "Mark as pre-release"
+        required: false
+        default: false
+        type: boolean
+      release_notes:
+        description: "Optional extra release notes"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build APK & Publish Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure gradlew is executable
+        run: chmod +x gradlew
+
+      - name: Resolve release tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag_name }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+            PRERELEASE="$INPUT_PRERELEASE"
+          else
+            TAG="$REF_NAME"
+            case "$TAG" in
+              *-alpha*|*-beta*|*-rc*) PRERELEASE="true" ;;
+              *) PRERELEASE="false" ;;
+            esac
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+
+      - name: Configure optional google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ] && [ ! -f app/google-services.json ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          fi
+
+      # Optional release signing secrets (Settings -> Secrets and variables -> Actions):
+      #   KEYSTORE_BASE64  - Base64-encoded JKS keystore containing alias "upload"
+      #   STORE_PASSWORD   - Keystore password
+      #   KEY_PASSWORD     - Key password for alias "upload"
+      # If any secret is missing, the workflow safely builds a debug-signed APK instead.
+      - name: Configure signing keystore
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            KEYSTORE_FILE="$RUNNER_TEMP/my-upload-key.jks"
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+            echo "gradle_task=:app:assembleRelease" >> "$GITHUB_OUTPUT"
+            echo "apk_glob=app/build/outputs/apk/release/*.apk" >> "$GITHUB_OUTPUT"
+          else
+            if [ ! -f debug.keystore ]; then
+              if [ -f debug.keystore.base64 ]; then
+                base64 -d debug.keystore.base64 > debug.keystore
+              else
+                keytool -genkeypair -v \
+                  -keystore debug.keystore \
+                  -storepass android \
+                  -alias androiddebugkey \
+                  -keypass android \
+                  -keyalg RSA \
+                  -keysize 2048 \
+                  -validity 10000 \
+                  -dname "CN=Android Debug,O=Android,C=US"
+              fi
+            fi
+            echo "mode=debug" >> "$GITHUB_OUTPUT"
+            echo "gradle_task=:app:assembleDebug" >> "$GITHUB_OUTPUT"
+            echo "apk_glob=app/build/outputs/apk/debug/*.apk" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Android APK
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew ${{ steps.signing.outputs.gradle_task }} --stacktrace
+
+      - name: Package APK and SHA-256 checksum
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          BUILD_MODE: ${{ steps.signing.outputs.mode }}
+          APK_GLOB: ${{ steps.signing.outputs.apk_glob }}
+        run: |
+          mkdir -p release-assets
+          SOURCE_APK=$(ls $APK_GLOB | head -n 1)
+          if [ -z "$SOURCE_APK" ]; then
+            echo "No APK found matching $APK_GLOB" >&2
+            exit 1
+          fi
+          if [ "$BUILD_MODE" = "release" ]; then
+            OUT_APK="release-assets/Roozkar-${RELEASE_TAG}.apk"
+          else
+            OUT_APK="release-assets/Roozkar-${RELEASE_TAG}-debug.apk"
+          fi
+          cp "$SOURCE_APK" "$OUT_APK"
+          (cd release-assets && sha256sum "$(basename "$OUT_APK")" > "$(basename "$OUT_APK").sha256")
+          ls -lh release-assets
+
+      - name: Build release notes
+        env:
+          BUILD_MODE: ${{ steps.signing.outputs.mode }}
+          EXTRA_NOTES: ${{ inputs.release_notes }}
+        run: |
+          : > release-body.md
+          if [ -n "$EXTRA_NOTES" ]; then
+            printf '%s\n\n' "$EXTRA_NOTES" >> release-body.md
+          fi
+          if [ "$BUILD_MODE" = "debug" ]; then
+            cat >> release-body.md <<'EOF'
+          > **توجه:** این APK با کلید Debug امضا شده است. برای امضای نسخه نهایی (Release)، متغیرهای `KEYSTORE_BASE64`، `STORE_PASSWORD` و `KEY_PASSWORD` را در GitHub Secrets اضافه کنید.
+          EOF
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "روزکار ${{ steps.meta.outputs.tag }}"
+          prerelease: ${{ steps.meta.outputs.prerelease }}
+          generate_release_notes: true
+          body_path: release-body.md
+          files: |
+            release-assets/*.apk
+            release-assets/*.sha256
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/my-upload-key.jks"

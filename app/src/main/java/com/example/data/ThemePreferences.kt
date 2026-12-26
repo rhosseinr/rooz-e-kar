@@ -24,6 +24,7 @@ class ThemePreferences(context: Context) {
     private val isGridViewKey = booleanPreferencesKey("is_grid_view")
     private val hiddenSmartListsKey = stringSetPreferencesKey("hidden_smart_lists")
     private val guestModeKey = booleanPreferencesKey("guest_mode")
+    private val githubRepoSlugKey = stringPreferencesKey("github_repo_slug")
 
     val themeMode: Flow<AppThemeMode> = dataStore.data.map { prefs ->
         AppThemeMode.fromKey(prefs[themeModeKey])
@@ -42,6 +43,10 @@ class ThemePreferences(context: Context) {
 
     val isGuestMode: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[guestModeKey] ?: false
+    }
+
+    val githubRepoSlug: Flow<String> = dataStore.data.map { prefs ->
+        prefs[githubRepoSlugKey].orEmpty().ifBlank { GitHubReleaseRepository.DEFAULT_REPO_SLUG }
     }
 
     suspend fun setThemeMode(mode: AppThemeMode) {
@@ -98,6 +103,12 @@ class ThemePreferences(context: Context) {
     suspend fun setGuestMode(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[guestModeKey] = enabled
+        }
+    }
+
+    suspend fun setGitHubRepoSlug(slug: String) {
+        dataStore.edit { prefs ->
+            prefs[githubRepoSlugKey] = slug
         }
     }
 }

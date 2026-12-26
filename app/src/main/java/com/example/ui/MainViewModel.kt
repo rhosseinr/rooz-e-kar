@@ -3,9 +3,12 @@ package com.example.ui
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.AppColorPalette
 import com.example.data.AppThemeMode
 import com.example.data.DEFAULT_TASKS_LIST_ID
+import com.example.data.GitHubReleaseRepository
+import com.example.data.GitHubReleaseUiState
 import com.example.data.ListColorOption
 import com.example.data.ListDestination
 import com.example.data.ListIconOption
@@ -129,6 +132,18 @@ class MainViewModel(
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
             initialValue = ThemeSettings(),
         )
+
+    private val githubReleaseRepository = GitHubReleaseRepository()
+
+    val githubRepoSlug: StateFlow<String> = themePreferences.githubRepoSlug
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = GitHubReleaseRepository.DEFAULT_REPO_SLUG,
+        )
+
+    private val _githubReleaseState = MutableStateFlow<GitHubReleaseUiState>(GitHubReleaseUiState.Idle)
+    val githubReleaseState: StateFlow<GitHubReleaseUiState> = _githubReleaseState.asStateFlow()
 
     private val _selectedDestination = MutableStateFlow<ListDestination?>(null)
     val selectedDestination: StateFlow<ListDestination?> = _selectedDestination.asStateFlow()
@@ -306,6 +321,62 @@ class MainViewModel(
         viewModelScope.launch {
             themePreferences.resetSmartListVisibility()
         }
+    }
+
+    // ---- GitHub Releases Updates ----
+
+    fun saveAndCheckGitHubRepo(rawSlug: String) {
+        val normalized = GitHubReleaseRepository.normalizeRepoSlug(rawSlug)
+        if (normalized == null) {
+            _githubReleaseState.value = GitHubReleaseUiState.Error(
+                "فرمت نام مخزن درست نیست. نمونه: username/roozkar یا لینک کامل مخزن گیت‌هاب.",
+            )
+            return
+        }
+        viewModelScope.launch {
+            themePreferences.setGitHubRepoSlug(normalized)
+            fetchReleasesForSlug(normalized)
+        }
+    }
+
+    fun checkGitHubUpdates(repoOverride: String? = null) {
+        val slug = (repoOverride ?: githubRepoSlug.value).trim()
+        if (slug.isEmpty()) {
+            _githubReleaseState.value = GitHubReleaseUiState.NotConfigured
+            return
+        }
+        viewModelScope.launch {
+            fetchReleasesForSlug(slug)
+        }
+    }
+
+    fun clearGitHubRepo() {
+        viewModelScope.launch {
+            themePreferences.setGitHubRepoSlug("")
+            fetchReleasesForSlug(GitHubReleaseRepository.DEFAULT_REPO_SLUG)
+        }
+    }
+
+    private suspend fun fetchReleasesForSlug(repoSlug: String) {
+        _githubReleaseState.value = GitHubReleaseUiState.Loading
+        githubReleaseRepository.fetchReleases(repoSlug)
+            .onSuccess { releases ->
+                val latestStable = releases.firstOrNull { !it.isPrerelease } ?: releases.firstOrNull()
+                val hasUpdate = latestStable != null &&
+                    GitHubReleaseRepository.isNewerVersion(latestStable.tagName, BuildConfig.VERSION_NAME)
+                _githubReleaseState.value = GitHubReleaseUiState.Success(
+                    releases = releases,
+                    latestRelease = latestStable,
+                    hasUpdate = hasUpdate,
+                    currentVersion = BuildConfig.VERSION_NAME,
+                    checkedAtEpochMs = System.currentTimeMillis(),
+                )
+            }
+            .onFailure { err ->
+                _githubReleaseState.value = GitHubReleaseUiState.Error(
+                    err.localizedMessage ?: "خطا در بررسی نسخه‌های گیت‌هاب.",
+                )
+            }
     }
 
     // ---- Personal Lists & Tasks ----
