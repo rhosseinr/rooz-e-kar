@@ -1,9 +1,13 @@
 name: Android GitHub Release
 
 on:
+  release:
+    types:
+      - published
   push:
     tags:
       - "v*"
+      - "[0-9]*.[0-9]*"
   workflow_dispatch:
     inputs:
       tag_name:
@@ -24,6 +28,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: android-release-${{ github.event.release.tag_name || inputs.tag_name || github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
   build-and-release:
     name: Build APK & Publish Release
@@ -33,6 +41,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.release.tag_name || github.ref }}
           fetch-depth: 0
 
       - name: Set up JDK 21
@@ -47,26 +56,43 @@ jobs:
       - name: Ensure gradlew is executable
         run: chmod +x gradlew
 
-      - name: Resolve release tag
+      - name: Resolve release metadata
         id: meta
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
           INPUT_TAG: ${{ inputs.tag_name }}
           INPUT_PRERELEASE: ${{ inputs.prerelease }}
-          REF_NAME: ${{ github.ref_name }}
-          EVENT_NAME: ${{ github.event_name }}
+          REL_TAG: ${{ github.event.release.tag_name }}
+          REL_NAME: ${{ github.event.release.name }}
+          REL_PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+          if [ "$EVENT_NAME" = "release" ]; then
+            TAG="$REL_TAG"
+            NAME="${REL_NAME:-روزکار $TAG}"
+            PRERELEASE="${REL_PRERELEASE:-false}"
+            GEN_NOTES="false"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             TAG="$INPUT_TAG"
-            PRERELEASE="$INPUT_PRERELEASE"
+            NAME="روزکار $TAG"
+            PRERELEASE="${INPUT_PRERELEASE:-false}"
+            GEN_NOTES="true"
           else
             TAG="$REF_NAME"
+            NAME="روزکار $TAG"
             case "$TAG" in
               *-alpha*|*-beta*|*-rc*) PRERELEASE="true" ;;
               *) PRERELEASE="false" ;;
             esac
+            GEN_NOTES="true"
           fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+          NAME=$(printf '%s' "$NAME" | tr '\r\n' '  ')
+          {
+            echo "tag=$TAG"
+            echo "name=$NAME"
+            echo "prerelease=$PRERELEASE"
+            echo "generate_notes=$GEN_NOTES"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Configure optional google-services.json
         env:
@@ -145,11 +171,15 @@ jobs:
 
       - name: Build release notes
         env:
+          EVENT_NAME: ${{ github.event_name }}
           BUILD_MODE: ${{ steps.signing.outputs.mode }}
+          REL_BODY: ${{ github.event.release.body }}
           EXTRA_NOTES: ${{ inputs.release_notes }}
         run: |
           : > release-body.md
-          if [ -n "$EXTRA_NOTES" ]; then
+          if [ "$EVENT_NAME" = "release" ] && [ -n "$REL_BODY" ]; then
+            printf '%s\n\n' "$REL_BODY" >> release-body.md
+          elif [ -n "$EXTRA_NOTES" ]; then
             printf '%s\n\n' "$EXTRA_NOTES" >> release-body.md
           fi
           if [ "$BUILD_MODE" = "debug" ]; then
@@ -158,13 +188,13 @@ jobs:
           EOF
           fi
 
-      - name: Create GitHub Release
+      - name: Upload APK assets to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: "روزکار ${{ steps.meta.outputs.tag }}"
+          name: ${{ steps.meta.outputs.name }}
           prerelease: ${{ steps.meta.outputs.prerelease }}
-          generate_release_notes: true
+          generate_release_notes: ${{ steps.meta.outputs.generate_notes }}
           body_path: release-body.md
           files: |
             release-assets/*.apk
