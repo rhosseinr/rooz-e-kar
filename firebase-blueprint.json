@@ -1,0 +1,89 @@
+{
+  "entities": {
+    "TodoList": {
+      "title": "TodoList",
+      "description": "A user-owned custom task list in Roozkar.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Display name of the list (1-60 chars)." },
+        "colorKey": { "type": "string", "enum": ["BLUE", "ROSE", "TEAL", "AMBER", "VIOLET", "EMERALD"] },
+        "iconKey": { "type": "string", "enum": ["LIST", "WORK", "HOME", "SHOPPING", "FITNESS", "STUDY", "TRAVEL", "IDEA"] },
+        "sortOrder": { "type": "integer", "description": "Display order index." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "name", "colorKey", "iconKey", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "TodoTask": {
+      "title": "TodoTask",
+      "description": "A user-owned task item with optional steps, due date, repeat rule, and flags.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "listId": { "type": "string" },
+        "title": { "type": "string" },
+        "note": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "important": { "type": "boolean" },
+        "myDay": { "type": "boolean" },
+        "dueDateEpochMs": { "type": "integer" },
+        "reminderAtEpochMs": { "type": "integer", "description": "Optional reminder notification time in epoch milliseconds." },
+        "repeatRule": { "type": "string", "enum": ["NONE", "DAILY", "WEEKLY", "MONTHLY"] },
+        "steps": { "type": "array" },
+        "completedAtEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "listId", "title", "note", "completed", "important", "myDay", "repeatRule", "steps", "createdAt", "updatedAt"]
+    },
+    "SharedTodoList": {
+      "title": "SharedTodoList",
+      "description": "A collaborative shared list co-managed in real time by multiple Google-signed-in users.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Creator Firebase Auth UID (immutable)." },
+        "name": { "type": "string", "description": "Display name (1-60 chars)." },
+        "colorKey": { "type": "string", "enum": ["BLUE", "ROSE", "TEAL", "AMBER", "VIOLET", "EMERALD"] },
+        "iconKey": { "type": "string", "enum": ["LIST", "WORK", "HOME", "SHOPPING", "FITNESS", "STUDY", "TRAVEL", "IDEA"] },
+        "inviteCode": { "type": "string", "description": "6-char uppercase alphanumeric invite code." },
+        "memberUids": { "type": "array", "description": "Authorized member UIDs (max 25, always contains ownerId)." },
+        "members": { "type": "array", "description": "Member display records [{uid, name}] (max 25)." },
+        "tasks": { "type": "array", "description": "Collaborative tasks array (max 200 items)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "colorKey", "iconKey", "inviteCode", "memberUids", "members", "tasks", "createdAt", "updatedAt"]
+    },
+    "ListInvite": {
+      "title": "ListInvite",
+      "description": "Lookup document keyed by 6-char invite code to join a shared list (get-only, no list scraping).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "listId": { "type": "string" },
+        "listName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "listId", "listName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/lists/{listId}": {
+      "schema": { "$ref": "#/entities/TodoList" },
+      "description": "Personal custom lists owned exclusively by the authenticated user."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TodoTask" },
+      "description": "Personal tasks owned exclusively by the authenticated user."
+    },
+    "/shared_lists/{listId}": {
+      "schema": { "$ref": "#/entities/SharedTodoList" },
+      "description": "Collaborative shared lists readable and editable by members in memberUids."
+    },
+    "/list_invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/ListInvite" },
+      "description": "Exact-code lookup for joining a shared list."
+    }
+  }
+}

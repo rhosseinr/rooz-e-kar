@@ -1,0 +1,229 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidColor(c) {
+      return c is string && c in ['BLUE', 'ROSE', 'TEAL', 'AMBER', 'VIOLET', 'EMERALD'];
+    }
+
+    function isValidIcon(i) {
+      return i is string && i in ['LIST', 'WORK', 'HOME', 'SHOPPING', 'FITNESS', 'STUDY', 'TRAVEL', 'IDEA'];
+    }
+
+    function isValidTodoList(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             isValidColor(data.colorKey) &&
+             isValidIcon(data.iconKey) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStep(step) {
+      return step is map &&
+             step.keys().hasAll(['id', 'title', 'done']) &&
+             step.keys().hasOnly(['id', 'title', 'done']) &&
+             step.id is string && step.id.size() >= 1 && step.id.size() <= 64 &&
+             step.title is string && step.title.size() >= 1 && step.title.size() <= 200 &&
+             step.done is bool;
+    }
+
+    function isValidTodoTask(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.listId is string && isValidId(data.listId) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.note is string && data.note.size() <= 2000 &&
+             data.completed is bool &&
+             data.important is bool &&
+             data.myDay is bool &&
+             (!('dueDateEpochMs' in data) || data.dueDateEpochMs == null || (data.dueDateEpochMs is int && data.dueDateEpochMs >= 0)) &&
+             (!('reminderAtEpochMs' in data) || data.reminderAtEpochMs == null || (data.reminderAtEpochMs is int && data.reminderAtEpochMs >= 0)) &&
+             (!('completedAtEpochMs' in data) || data.completedAtEpochMs == null || (data.completedAtEpochMs is int && data.completedAtEpochMs >= 0)) &&
+             data.repeatRule is string && data.repeatRule in ['NONE', 'DAILY', 'WEEKLY', 'MONTHLY'] &&
+             data.steps is list && data.steps.size() <= 30 &&
+             (data.steps.size() == 0 || isValidStep(data.steps[0])) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMemberRecord(m) {
+      return m is map &&
+             m.keys().hasAll(['uid', 'name']) &&
+             m.keys().hasOnly(['uid', 'name']) &&
+             m.uid is string && m.uid.size() >= 1 && m.uid.size() <= 128 &&
+             m.name is string && m.name.size() >= 1 && m.name.size() <= 80;
+    }
+
+    function isValidSharedTask(t) {
+      return t is map &&
+             t.keys().hasAll(['id', 'title', 'note', 'completed', 'important', 'repeatRule', 'steps', 'createdByUid', 'createdAtEpochMs']) &&
+             t.keys().hasOnly(['id', 'title', 'note', 'completed', 'important', 'dueDateEpochMs', 'reminderAtEpochMs', 'repeatRule', 'steps', 'completedAtEpochMs', 'createdByUid', 'createdAtEpochMs']) &&
+             t.id is string && isValidId(t.id) &&
+             t.title is string && t.title.size() >= 1 && t.title.size() <= 200 &&
+             t.note is string && t.note.size() <= 2000 &&
+             t.completed is bool &&
+             t.important is bool &&
+             (!('dueDateEpochMs' in t) || t.dueDateEpochMs == null || (t.dueDateEpochMs is int && t.dueDateEpochMs >= 0)) &&
+             (!('reminderAtEpochMs' in t) || t.reminderAtEpochMs == null || (t.reminderAtEpochMs is int && t.reminderAtEpochMs >= 0)) &&
+             (!('completedAtEpochMs' in t) || t.completedAtEpochMs == null || (t.completedAtEpochMs is int && t.completedAtEpochMs >= 0)) &&
+             t.repeatRule is string && t.repeatRule in ['NONE', 'DAILY', 'WEEKLY', 'MONTHLY'] &&
+             t.steps is list && t.steps.size() <= 30 &&
+             (t.steps.size() == 0 || isValidStep(t.steps[0])) &&
+             t.createdByUid is string && t.createdByUid.size() >= 1 && t.createdByUid.size() <= 128 &&
+             t.createdAtEpochMs is int && t.createdAtEpochMs >= 0;
+    }
+
+    function isValidSharedList(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             isValidColor(data.colorKey) &&
+             isValidIcon(data.iconKey) &&
+             isValidInviteCode(data.inviteCode) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 25 &&
+             data.ownerId in data.memberUids &&
+             data.memberUids[0] is string &&
+             data.members is list && data.members.size() >= 1 && data.members.size() <= 25 &&
+             isValidMemberRecord(data.members[0]) &&
+             data.tasks is list && data.tasks.size() <= 200 &&
+             (data.tasks.size() == 0 || isValidSharedTask(data.tasks[0])) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidListInvite(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.listId is string && isValidId(data.listId) &&
+             data.listName is string && data.listName.size() >= 1 && data.listName.size() <= 60 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // Personal User Lists
+    match /users/{userId}/lists/{listId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(listId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(listId) &&
+                       incoming().keys().hasAll(['userId', 'name', 'colorKey', 'iconKey', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'colorKey', 'iconKey', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       isValidTodoList(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(listId) &&
+                       isValidTodoList(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'colorKey', 'iconKey', 'sortOrder', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(listId);
+    }
+
+    // Personal User Tasks
+    match /users/{userId}/tasks/{taskId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(taskId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(taskId) &&
+                       incoming().keys().hasAll(['userId', 'listId', 'title', 'note', 'completed', 'important', 'myDay', 'repeatRule', 'steps', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'listId', 'title', 'note', 'completed', 'important', 'myDay', 'dueDateEpochMs', 'reminderAtEpochMs', 'repeatRule', 'steps', 'completedAtEpochMs', 'createdAt', 'updatedAt']) &&
+                       isValidTodoTask(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(taskId) &&
+                       isValidTodoTask(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['listId', 'title', 'note', 'completed', 'important', 'myDay', 'dueDateEpochMs', 'reminderAtEpochMs', 'repeatRule', 'steps', 'completedAtEpochMs', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(taskId);
+    }
+
+    // Collaborative Shared Lists
+    match /shared_lists/{listId} {
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+      allow get: if isSignedIn() && isValidId(listId) && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(listId) &&
+                       incoming().keys().hasAll(['ownerId', 'name', 'colorKey', 'iconKey', 'inviteCode', 'memberUids', 'members', 'tasks', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'name', 'colorKey', 'iconKey', 'inviteCode', 'memberUids', 'members', 'tasks', 'createdAt', 'updatedAt']) &&
+                       incoming().ownerId == request.auth.uid &&
+                       isValidSharedList(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(listId) &&
+                       isValidSharedList(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Owner full management (metadata, invite code, members, tasks)
+                         (existing().ownerId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'colorKey', 'iconKey', 'inviteCode', 'memberUids', 'members', 'tasks', 'updatedAt'])) ||
+                         // Action 2: Collaborator task editing
+                         (request.auth.uid in existing().memberUids &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['tasks', 'updatedAt'])) ||
+                         // Action 3: Collaborator leaving list
+                         (request.auth.uid in existing().memberUids &&
+                          request.auth.uid != existing().ownerId &&
+                          !(request.auth.uid in incoming().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'members', 'updatedAt'])) ||
+                         // Action 4: New user joining with valid active inviteCode
+                         (!(request.auth.uid in existing().memberUids) &&
+                          request.auth.uid in incoming().memberUids &&
+                          incoming().memberUids.hasAll(existing().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                          incoming().members.size() == existing().members.size() + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'members', 'updatedAt']) &&
+                          exists(/databases/$(database)/documents/list_invites/$(existing().inviteCode)) &&
+                          get(/databases/$(database)/documents/list_invites/$(existing().inviteCode)).data.listId == listId)
+                       );
+
+      allow delete: if isSignedIn() && isValidId(listId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Exact-Code Invite Lookup (get-only; list denied to prevent scraping)
+    match /list_invites/{inviteCode} {
+      allow list: if false;
+      allow get: if isSignedIn() && isValidInviteCode(inviteCode);
+
+      allow create: if isSignedIn() &&
+                       isValidInviteCode(inviteCode) &&
+                       incoming().keys().hasAll(['ownerId', 'listId', 'listName', 'createdAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'listId', 'listName', 'createdAt']) &&
+                       incoming().ownerId == request.auth.uid &&
+                       isValidListInvite(incoming());
+
+      allow delete: if isSignedIn() && isValidInviteCode(inviteCode) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

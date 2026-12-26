@@ -1,0 +1,6 @@
+{
+  "name": "روزکار",
+  "description": "مدیریت کارها، روز من، برنامه‌ریزی و لیست‌های شخصی با همگام‌سازی ابری",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
