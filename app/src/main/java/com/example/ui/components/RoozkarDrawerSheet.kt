@@ -21,13 +21,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.Logout
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,23 +45,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.data.DEFAULT_TASKS_LIST_ID
-import com.example.data.ListDestination
-import com.example.data.SmartListType
-import com.example.data.ThemeSettings
-import com.example.data.TodoTask
 
 @Composable
 fun RoozkarDrawerSheet(
     displayName: String,
     email: String,
     isGuest: Boolean,
-    tasks: List<TodoTask>,
-    themeSettings: ThemeSettings,
-    selectedDestination: ListDestination?,
-    onSelectDestination: (ListDestination) -> Unit,
-    onOpenSearch: () -> Unit,
-    onCreateList: () -> Unit,
     onJoinSharedList: () -> Unit,
     onOpenStatistics: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -170,76 +157,7 @@ fun RoozkarDrawerSheet(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Visible Smart Lists Section
-            val visibleSmartTypes = SmartListType.entries.filter { themeSettings.isSmartListVisible(it) }
-            visibleSmartTypes.forEach { type ->
-                val dest = ListDestination.Smart(type)
-                val count = when (type) {
-                    SmartListType.MY_DAY -> tasks.count { !it.archived && !it.completed && it.myDay }
-                    SmartListType.IMPORTANT -> tasks.count { !it.archived && !it.completed && it.important }
-                    SmartListType.PLANNED -> tasks.count { !it.archived && !it.completed && it.dueDateEpochMs != null }
-                    SmartListType.ALL -> tasks.count { !it.archived && !it.completed }
-                    SmartListType.COMPLETED -> tasks.count { !it.archived && it.completed }
-                    SmartListType.ARCHIVE -> tasks.count { it.archived }
-                    SmartListType.TASKS -> tasks.count { !it.archived && !it.completed && it.listId == DEFAULT_TASKS_LIST_ID }
-                }
-                NavigationDrawerItem(
-                    label = {
-                        Text(
-                            text = type.titleFa,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    icon = {
-                        Icon(
-                            imageVector = type.toVector(),
-                            contentDescription = null,
-                            tint = type.toColor(),
-                        )
-                    },
-                    badge = {
-                        if (count > 0) {
-                            Text(
-                                text = count.toPersianDigits(),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                    },
-                    selected = selectedDestination == dest,
-                    onClick = { onSelectDestination(dest) },
-                    modifier = Modifier
-                        .padding(NavigationDrawerItemDefaults.ItemPadding)
-                        .testTag("drawer_smart_${type.routeKey}"),
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-
             // Actions Section
-            NavigationDrawerItem(
-                label = { Text("جست‌وجو") },
-                icon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                selected = false,
-                onClick = onOpenSearch,
-                modifier = Modifier
-                    .padding(NavigationDrawerItemDefaults.ItemPadding)
-                    .testTag("drawer_search_button"),
-            )
-            NavigationDrawerItem(
-                label = { Text("لیست جدید") },
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                selected = false,
-                onClick = onCreateList,
-                modifier = Modifier
-                    .padding(NavigationDrawerItemDefaults.ItemPadding)
-                    .testTag("drawer_new_list_button"),
-            )
             NavigationDrawerItem(
                 label = { Text("عضویت در لیست اشتراکی") },
                 icon = { Icon(Icons.Rounded.GroupAdd, contentDescription = null) },

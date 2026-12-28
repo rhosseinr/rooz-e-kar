@@ -67,6 +67,7 @@ import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.isFirebaseConfigured
 import com.example.ui.auth.onGoogleSignInClicked
 import com.example.ui.auth.signOutUser
+import com.example.ui.components.AssignListGroupDialog
 import com.example.ui.components.CreateOrEditListDialog
 import com.example.ui.components.DeleteConfirmDialog
 import com.example.ui.components.RoozkarDrawerSheet
@@ -239,6 +240,7 @@ private fun MainWorkspace(
     var showCreateListDialog by remember { mutableStateOf(false) }
     var editingList by remember { mutableStateOf<TodoList?>(null) }
     var deletingList by remember { mutableStateOf<TodoList?>(null) }
+    var groupingList by remember { mutableStateOf<TodoList?>(null) }
     var showJoinDialog by remember { mutableStateOf(false) }
     var showSignInForShareDialog by remember { mutableStateOf(false) }
 
@@ -283,6 +285,9 @@ private fun MainWorkspace(
     val lists = (listsUiState as? UiState.Success)?.data ?: emptyList()
     val tasks = (tasksUiState as? UiState.Success)?.data ?: emptyList()
     val allLabels = remember(tasks) { tasks.flatMap { it.labels }.distinct().sorted() }
+    val existingGroups = remember(lists) {
+        lists.map { it.groupName.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+    }
     val activeTask = activeTaskDetailId?.let { id -> tasks.firstOrNull { it.id == id } }
     val activeSharedList = openShareSheetListId?.let { sid -> sharedLists.firstOrNull { it.id == sid } }
 
@@ -331,21 +336,6 @@ private fun MainWorkspace(
                 displayName = displayName,
                 email = email,
                 isGuest = isGuest,
-                tasks = tasks,
-                themeSettings = themeSettings,
-                selectedDestination = selectedDestination,
-                onSelectDestination = { dest ->
-                    scope.launch { drawerState.close() }
-                    mainViewModel.openDestination(dest)
-                },
-                onOpenSearch = {
-                    scope.launch { drawerState.close() }
-                    mainViewModel.openSearch()
-                },
-                onCreateList = {
-                    scope.launch { drawerState.close() }
-                    showCreateListDialog = true
-                },
                 onJoinSharedList = {
                     scope.launch { drawerState.close() }
                     handleOpenJoinDialog()
@@ -535,6 +525,8 @@ private fun MainWorkspace(
                                 onEditListClick = { editingList = it },
                                 onDeleteListClick = { deletingList = it },
                                 onShareListClick = handleShareCustomList,
+                                onTogglePinListClick = mainViewModel::toggleListPinned,
+                                onAssignGroupListClick = { groupingList = it },
                                 onJoinSharedListClick = handleOpenJoinDialog,
                                 modifier = Modifier.width(340.dp).fillMaxHeight(),
                             )
@@ -667,6 +659,8 @@ private fun MainWorkspace(
                                     onEditListClick = { editingList = it },
                                     onDeleteListClick = { deletingList = it },
                                     onShareListClick = handleShareCustomList,
+                                    onTogglePinListClick = mainViewModel::toggleListPinned,
+                                    onAssignGroupListClick = { groupingList = it },
                                     onJoinSharedListClick = handleOpenJoinDialog,
                                 )
                             }
@@ -680,10 +674,18 @@ private fun MainWorkspace(
 
     if (showCreateListDialog) {
         CreateOrEditListDialog(
+            existingGroups = existingGroups,
             onDismiss = { showCreateListDialog = false },
-            onConfirm = { name, color, icon ->
+            onConfirm = { name, color, icon, groupName, pinned ->
                 showCreateListDialog = false
-                mainViewModel.addList(name, color, icon, lists.size)
+                mainViewModel.addList(
+                    name = name,
+                    colorOption = color,
+                    iconOption = icon,
+                    currentListCount = lists.size,
+                    groupName = groupName,
+                    pinned = pinned,
+                )
             },
         )
     }
@@ -693,11 +695,34 @@ private fun MainWorkspace(
             initialName = target.name,
             initialColor = ListColorOption.fromKey(target.colorKey),
             initialIcon = ListIconOption.fromKey(target.iconKey),
+            initialGroupName = target.groupName,
+            initialPinned = target.pinned,
+            existingGroups = existingGroups,
             isEditing = true,
             onDismiss = { editingList = null },
-            onConfirm = { name, color, icon ->
+            onConfirm = { name, color, icon, groupName, pinned ->
                 editingList = null
-                mainViewModel.updateList(target.id, name, color, icon)
+                mainViewModel.updateList(
+                    listId = target.id,
+                    name = name,
+                    colorOption = color,
+                    iconOption = icon,
+                    groupName = groupName,
+                    pinned = pinned,
+                )
+            },
+        )
+    }
+
+    groupingList?.let { target ->
+        AssignListGroupDialog(
+            listName = target.name,
+            initialGroup = target.groupName,
+            existingGroups = existingGroups,
+            onDismiss = { groupingList = null },
+            onConfirm = { newGroup ->
+                groupingList = null
+                mainViewModel.setListGroup(target, newGroup)
             },
         )
     }

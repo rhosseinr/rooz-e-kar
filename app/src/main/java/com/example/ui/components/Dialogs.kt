@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -80,6 +82,7 @@ import com.example.data.AppThemeMode
 import com.example.notifications.ReminderScheduler
 import com.example.data.ListColorOption
 import com.example.data.ListIconOption
+import com.example.data.MAX_LIST_GROUP_NAME_LENGTH
 import com.example.data.MAX_LIST_NAME_LENGTH
 import com.example.data.MAX_TITLE_LENGTH
 import com.example.data.TaskCardColor
@@ -91,11 +94,22 @@ fun CreateOrEditListDialog(
     initialName: String = "",
     initialColor: ListColorOption = ListColorOption.BLUE,
     initialIcon: ListIconOption = ListIconOption.LIST,
+    initialGroupName: String = "",
+    initialPinned: Boolean = false,
+    existingGroups: List<String> = emptyList(),
     isEditing: Boolean = false,
     onDismiss: () -> Unit,
-    onConfirm: (name: String, color: ListColorOption, icon: ListIconOption) -> Unit,
+    onConfirm: (
+        name: String,
+        color: ListColorOption,
+        icon: ListIconOption,
+        groupName: String,
+        pinned: Boolean,
+    ) -> Unit,
 ) {
     var name by remember { mutableStateOf(initialName) }
+    var groupName by remember { mutableStateOf(initialGroupName) }
+    var pinned by remember { mutableStateOf(initialPinned) }
     var selectedColor by remember { mutableStateOf(initialColor) }
     var selectedIcon by remember { mutableStateOf(initialIcon) }
 
@@ -108,7 +122,10 @@ fun CreateOrEditListDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { if (it.length <= MAX_LIST_NAME_LENGTH) name = it },
@@ -118,6 +135,49 @@ fun CreateOrEditListDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("list_name_input"),
+                )
+
+                OutlinedTextField(
+                    value = groupName,
+                    onValueChange = { if (it.length <= MAX_LIST_GROUP_NAME_LENGTH) groupName = it },
+                    label = { Text("نام گروه (اختیاری)") },
+                    placeholder = { Text("مثلاً: کار، خانه، سفر") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("list_group_input"),
+                )
+
+                if (existingGroups.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        existingGroups.forEach { group ->
+                            FilterChip(
+                                selected = groupName.trim() == group,
+                                onClick = {
+                                    groupName = if (groupName.trim() == group) "" else group
+                                },
+                                label = { Text(group, maxLines = 1) },
+                            )
+                        }
+                    }
+                }
+
+                FilterChip(
+                    selected = pinned,
+                    onClick = { pinned = !pinned },
+                    label = { Text(if (pinned) "پین شده در بالای صفحه" else "پین کردن در بالای صفحه") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.PushPin,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    modifier = Modifier.testTag("list_pinned_chip"),
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -218,7 +278,9 @@ fun CreateOrEditListDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(name.trim(), selectedColor, selectedIcon) },
+                onClick = {
+                    onConfirm(name.trim(), selectedColor, selectedIcon, groupName.trim(), pinned)
+                },
                 enabled = name.trim().isNotEmpty(),
                 modifier = Modifier.testTag("confirm_list_button"),
             ) {
@@ -228,6 +290,77 @@ fun CreateOrEditListDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("انصراف")
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AssignListGroupDialog(
+    listName: String,
+    initialGroup: String,
+    existingGroups: List<String>,
+    onDismiss: () -> Unit,
+    onConfirm: (groupName: String) -> Unit,
+) {
+    var groupName by remember { mutableStateOf(initialGroup) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "گروه‌بندی «$listName»",
+                style = MaterialTheme.typography.titleLarge,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = groupName,
+                    onValueChange = { if (it.length <= MAX_LIST_GROUP_NAME_LENGTH) groupName = it },
+                    label = { Text("نام گروه") },
+                    placeholder = { Text("خالی بگذارید تا از گروه خارج شود") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("assign_group_input"),
+                )
+                if (existingGroups.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        existingGroups.forEach { g ->
+                            FilterChip(
+                                selected = groupName.trim() == g,
+                                onClick = { groupName = if (groupName.trim() == g) "" else g },
+                                label = { Text(g, maxLines = 1) },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(groupName.trim()) },
+                modifier = Modifier.testTag("confirm_assign_group_button"),
+            ) {
+                Text("ذخیره")
+            }
+        },
+        dismissButton = {
+            Row {
+                if (initialGroup.isNotBlank()) {
+                    TextButton(onClick = { onConfirm("") }) {
+                        Text("بدون گروه")
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("انصراف")
+                }
             }
         },
     )

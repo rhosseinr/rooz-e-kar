@@ -9,6 +9,8 @@
         "name": { "type": "string", "description": "Display name of the list (1-60 chars)." },
         "colorKey": { "type": "string", "enum": ["BLUE", "ROSE", "TEAL", "AMBER", "VIOLET", "EMERALD"] },
         "iconKey": { "type": "string", "enum": ["LIST", "WORK", "HOME", "SHOPPING", "FITNESS", "STUDY", "TRAVEL", "IDEA"] },
+        "groupName": { "type": "string", "description": "Optional group name for organizing lists (0-40 chars)." },
+        "pinned": { "type": "boolean", "description": "Optional flag to pin list at top like Google Messages." },
         "sortOrder": { "type": "integer", "description": "Display order index." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }

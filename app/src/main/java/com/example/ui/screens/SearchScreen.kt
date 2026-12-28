@@ -109,7 +109,7 @@ fun SearchScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
-                placeholder = { Text("جست‌وجو در عنوان، یادداشت، برچسب یا زیرکار…") },
+                placeholder = { Text("جست‌وجو…", maxLines = 1) },
                 leadingIcon = {
                     Icon(Icons.Rounded.Search, contentDescription = null)
                 },

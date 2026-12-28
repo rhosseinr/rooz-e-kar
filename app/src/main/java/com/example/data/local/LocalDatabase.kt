@@ -18,6 +18,8 @@ data class LocalTodoListEntity(
     val name: String,
     val colorKey: String,
     val iconKey: String,
+    val groupName: String = "",
+    val pinned: Boolean = false,
     val sortOrder: Long,
     val createdAtMs: Long,
     val updatedAtMs: Long,
@@ -86,7 +88,7 @@ interface LocalTodoDao {
 
 @Database(
     entities = [LocalTodoListEntity::class, LocalTodoTaskEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class LocalAppDatabase : RoomDatabase() {
@@ -108,6 +110,13 @@ abstract class LocalAppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE local_lists ADD COLUMN groupName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE local_lists ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var instance: LocalAppDatabase? = null
 
@@ -118,7 +127,7 @@ abstract class LocalAppDatabase : RoomDatabase() {
                     LocalAppDatabase::class.java,
                     "roozkar_guest.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

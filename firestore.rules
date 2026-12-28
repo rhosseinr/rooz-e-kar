@@ -43,6 +43,8 @@ service cloud.firestore {
              data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
              isValidColor(data.colorKey) &&
              isValidIcon(data.iconKey) &&
+             (!('groupName' in data) || (data.groupName is string && data.groupName.size() <= 40)) &&
+             (!('pinned' in data) || data.pinned is bool) &&
              data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000000 &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
@@ -142,7 +144,7 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
                        isValidId(listId) &&
                        incoming().keys().hasAll(['userId', 'name', 'colorKey', 'iconKey', 'sortOrder', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'name', 'colorKey', 'iconKey', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'colorKey', 'iconKey', 'groupName', 'pinned', 'sortOrder', 'createdAt', 'updatedAt']) &&
                        isValidTodoList(incoming(), userId);
 
       allow update: if isOwner(userId) &&
@@ -150,7 +152,7 @@ service cloud.firestore {
                        isValidTodoList(incoming(), userId) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'colorKey', 'iconKey', 'sortOrder', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'colorKey', 'iconKey', 'groupName', 'pinned', 'sortOrder', 'updatedAt']);
 
       allow delete: if isOwner(userId) && isValidId(listId);
     }

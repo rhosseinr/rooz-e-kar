@@ -104,6 +104,8 @@ class TodoRepository(
             name = data["name"] as? String ?: "",
             colorKey = ListColorOption.fromKey(data["colorKey"] as? String).key,
             iconKey = ListIconOption.fromKey(data["iconKey"] as? String).key,
+            groupName = (data["groupName"] as? String).orEmpty().trim().take(MAX_LIST_GROUP_NAME_LENGTH),
+            pinned = data["pinned"] as? Boolean ?: false,
             sortOrder = (data["sortOrder"] as? Number)?.toLong() ?: 0L,
             createdAt = getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
             updatedAt = getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
@@ -156,11 +158,14 @@ class TodoRepository(
         colorOption: ListColorOption,
         iconOption: ListIconOption,
         sortOrder: Long,
+        groupName: String,
+        pinned: Boolean,
     ): Result<String> {
         var docPath = "users/$userId/lists"
         return try {
             val uid = requireUserId(userId)
             val cleanName = name.trim().take(MAX_LIST_NAME_LENGTH)
+            val cleanGroup = groupName.trim().take(MAX_LIST_GROUP_NAME_LENGTH)
             require(cleanName.isNotEmpty()) { "نام لیست نمی‌تواند خالی باشد." }
             val safeSortOrder = sortOrder.coerceIn(0L, 1_000_000L)
             val docRef = listsCollection(uid).document()
@@ -170,6 +175,8 @@ class TodoRepository(
                 "name" to cleanName,
                 "colorKey" to colorOption.key,
                 "iconKey" to iconOption.key,
+                "groupName" to cleanGroup,
+                "pinned" to pinned,
                 "sortOrder" to safeSortOrder,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp(),
@@ -190,21 +197,48 @@ class TodoRepository(
         name: String,
         colorOption: ListColorOption,
         iconOption: ListIconOption,
+        groupName: String,
+        pinned: Boolean,
     ): Result<Unit> {
         val docPath = "users/$userId/lists/$listId"
         return try {
             val uid = requireUserId(userId)
             require(listId.isNotBlank()) { "شناسه لیست نامعتبر است." }
             val cleanName = name.trim().take(MAX_LIST_NAME_LENGTH)
+            val cleanGroup = groupName.trim().take(MAX_LIST_GROUP_NAME_LENGTH)
             require(cleanName.isNotEmpty()) { "نام لیست نمی‌تواند خالی باشد." }
             listsCollection(uid).document(listId).update(
                 mapOf(
                     "name" to cleanName,
                     "colorKey" to colorOption.key,
                     "iconKey" to iconOption.key,
+                    "groupName" to cleanGroup,
+                    "pinned" to pinned,
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ),
             ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun updateListMeta(
+        userId: String,
+        listId: String,
+        updates: Map<String, Any>,
+    ): Result<Unit> {
+        val docPath = "users/$userId/lists/$listId"
+        return try {
+            val uid = requireUserId(userId)
+            require(listId.isNotBlank()) { "شناسه لیست نامعتبر است." }
+            val payload = updates.toMutableMap().apply {
+                put("updatedAt", FieldValue.serverTimestamp())
+            }
+            listsCollection(uid).document(listId).update(payload).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

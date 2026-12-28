@@ -386,6 +386,8 @@ class MainViewModel(
         colorOption: ListColorOption,
         iconOption: ListIconOption,
         currentListCount: Int,
+        groupName: String = "",
+        pinned: Boolean = false,
         openAfterCreate: Boolean = true,
     ) {
         viewModelScope.launch {
@@ -395,6 +397,8 @@ class MainViewModel(
                 colorOption = colorOption,
                 iconOption = iconOption,
                 sortOrder = currentListCount.toLong(),
+                groupName = groupName,
+                pinned = pinned,
             ).onSuccess { newListId ->
                 if (openAfterCreate) {
                     _selectedDestination.value = ListDestination.Custom(newListId)
@@ -411,11 +415,46 @@ class MainViewModel(
         name: String,
         colorOption: ListColorOption,
         iconOption: ListIconOption,
+        groupName: String = "",
+        pinned: Boolean = false,
     ) {
         viewModelScope.launch {
-            repository.updateList(currentUserId, listId, name, colorOption, iconOption)
+            repository.updateList(currentUserId, listId, name, colorOption, iconOption, groupName, pinned)
                 .onFailure { err ->
                     _snackbarEvents.emit(SnackbarEvent.Message(err.localizedMessage ?: "خطا در ویرایش لیست"))
+                }
+        }
+    }
+
+    fun toggleListPinned(list: TodoList) {
+        val next = !list.pinned
+        viewModelScope.launch {
+            repository.updateListMeta(currentUserId, list.id, mapOf("pinned" to next))
+                .onSuccess {
+                    _snackbarEvents.emit(
+                        SnackbarEvent.Message(if (next) "لیست «${list.name}» پین شد" else "پین لیست «${list.name}» برداشته شد"),
+                    )
+                }
+                .onFailure { err ->
+                    _snackbarEvents.emit(SnackbarEvent.Message(err.localizedMessage ?: "خطا در تغییر وضعیت پین"))
+                }
+        }
+    }
+
+    fun setListGroup(list: TodoList, rawGroupName: String) {
+        val cleanGroup = rawGroupName.trim().take(com.example.data.MAX_LIST_GROUP_NAME_LENGTH)
+        viewModelScope.launch {
+            repository.updateListMeta(currentUserId, list.id, mapOf("groupName" to cleanGroup))
+                .onSuccess {
+                    val msg = if (cleanGroup.isBlank()) {
+                        "لیست «${list.name}» از گروه خارج شد"
+                    } else {
+                        "لیست «${list.name}» به گروه «$cleanGroup» منتقل شد"
+                    }
+                    _snackbarEvents.emit(SnackbarEvent.Message(msg))
+                }
+                .onFailure { err ->
+                    _snackbarEvents.emit(SnackbarEvent.Message(err.localizedMessage ?: "خطا در گروه‌بندی لیست"))
                 }
         }
     }

@@ -44,9 +44,24 @@ test("Personal list and task isolation", async () => {
       name: "کارها",
       colorKey: "BLUE",
       iconKey: "WORK",
+      groupName: "شخصی",
+      pinned: true,
       sortOrder: 0,
       createdAt: now,
       updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection(`users/${ALICE_UID}/lists`).doc("work").update({
+      groupName: "اداری",
+      pinned: false,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    aliceDb.collection(`users/${ALICE_UID}/lists`).doc("work").update({
+      groupName: "ا".repeat(45),
+      updatedAt: new Date(Date.now() - 500),
     })
   );
   await assertSucceeds(

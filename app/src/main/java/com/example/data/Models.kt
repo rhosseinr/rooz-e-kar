@@ -11,6 +11,7 @@ const val MAX_TASK_STEPS = 30
 const val MAX_TITLE_LENGTH = 200
 const val MAX_NOTE_LENGTH = 2000
 const val MAX_LIST_NAME_LENGTH = 60
+const val MAX_LIST_GROUP_NAME_LENGTH = 40
 
 enum class ListColorOption(val key: String, val labelFa: String) {
     BLUE("BLUE", "آبی"),
@@ -156,6 +157,8 @@ data class TodoList(
     val name: String = "",
     val colorKey: String = ListColorOption.BLUE.key,
     val iconKey: String = ListIconOption.LIST.key,
+    val groupName: String = "",
+    val pinned: Boolean = false,
     val sortOrder: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,

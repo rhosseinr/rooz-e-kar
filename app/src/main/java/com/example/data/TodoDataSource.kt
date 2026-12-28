@@ -16,6 +16,8 @@ interface TodoDataSource {
         colorOption: ListColorOption,
         iconOption: ListIconOption,
         sortOrder: Long,
+        groupName: String = "",
+        pinned: Boolean = false,
     ): Result<String>
 
     suspend fun updateList(
@@ -24,6 +26,14 @@ interface TodoDataSource {
         name: String,
         colorOption: ListColorOption,
         iconOption: ListIconOption,
+        groupName: String = "",
+        pinned: Boolean = false,
+    ): Result<Unit>
+
+    suspend fun updateListMeta(
+        userId: String,
+        listId: String,
+        updates: Map<String, Any>,
     ): Result<Unit>
 
     suspend fun deleteList(

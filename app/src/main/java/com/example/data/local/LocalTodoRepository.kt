@@ -4,6 +4,7 @@ import com.example.data.DEFAULT_TASKS_LIST_ID
 import com.example.data.ListColorOption
 import com.example.data.ListIconOption
 import com.example.data.MAX_LABEL_LENGTH
+import com.example.data.MAX_LIST_GROUP_NAME_LENGTH
 import com.example.data.MAX_LIST_NAME_LENGTH
 import com.example.data.MAX_NOTE_LENGTH
 import com.example.data.MAX_TASK_LABELS
@@ -41,6 +42,8 @@ class LocalTodoRepository(
                     name = entity.name,
                     colorKey = ListColorOption.fromKey(entity.colorKey).key,
                     iconKey = ListIconOption.fromKey(entity.iconKey).key,
+                    groupName = entity.groupName,
+                    pinned = entity.pinned,
                     sortOrder = entity.sortOrder,
                     createdAt = Timestamp(Date(entity.createdAtMs)),
                     updatedAt = Timestamp(Date(entity.updatedAtMs)),
@@ -81,8 +84,11 @@ class LocalTodoRepository(
         colorOption: ListColorOption,
         iconOption: ListIconOption,
         sortOrder: Long,
+        groupName: String,
+        pinned: Boolean,
     ): Result<String> = try {
         val cleanName = name.trim().take(MAX_LIST_NAME_LENGTH)
+        val cleanGroup = groupName.trim().take(MAX_LIST_GROUP_NAME_LENGTH)
         require(cleanName.isNotEmpty()) { "نام لیست نمی‌تواند خالی باشد." }
         val now = System.currentTimeMillis()
         val id = UUID.randomUUID().toString()
@@ -92,6 +98,8 @@ class LocalTodoRepository(
                 name = cleanName,
                 colorKey = colorOption.key,
                 iconKey = iconOption.key,
+                groupName = cleanGroup,
+                pinned = pinned,
                 sortOrder = sortOrder,
                 createdAtMs = now,
                 updatedAtMs = now,
@@ -110,16 +118,53 @@ class LocalTodoRepository(
         name: String,
         colorOption: ListColorOption,
         iconOption: ListIconOption,
+        groupName: String,
+        pinned: Boolean,
     ): Result<Unit> = try {
         val existing = dao.getAllListsOnce().firstOrNull { it.id == listId }
             ?: error("لیست یافت نشد.")
         val cleanName = name.trim().take(MAX_LIST_NAME_LENGTH)
+        val cleanGroup = groupName.trim().take(MAX_LIST_GROUP_NAME_LENGTH)
         require(cleanName.isNotEmpty()) { "نام لیست نمی‌تواند خالی باشد." }
         dao.upsertList(
             existing.copy(
                 name = cleanName,
                 colorKey = colorOption.key,
                 iconKey = iconOption.key,
+                groupName = cleanGroup,
+                pinned = pinned,
+                updatedAtMs = System.currentTimeMillis(),
+            ),
+        )
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    override suspend fun updateListMeta(
+        userId: String,
+        listId: String,
+        updates: Map<String, Any>,
+    ): Result<Unit> = try {
+        val existing = dao.getAllListsOnce().firstOrNull { it.id == listId }
+            ?: error("لیست یافت نشد.")
+        var groupName = existing.groupName
+        var pinned = existing.pinned
+        var name = existing.name
+        updates.forEach { (key, value) ->
+            when (key) {
+                "groupName" -> if (value is String) groupName = value.trim().take(MAX_LIST_GROUP_NAME_LENGTH)
+                "pinned" -> if (value is Boolean) pinned = value
+                "name" -> if (value is String && value.isNotBlank()) name = value.trim().take(MAX_LIST_NAME_LENGTH)
+            }
+        }
+        dao.upsertList(
+            existing.copy(
+                name = name,
+                groupName = groupName,
+                pinned = pinned,
                 updatedAtMs = System.currentTimeMillis(),
             ),
         )
@@ -388,6 +433,8 @@ class LocalTodoRepository(
                 colorOption = ListColorOption.fromKey(localList.colorKey),
                 iconOption = ListIconOption.fromKey(localList.iconKey),
                 sortOrder = localList.sortOrder,
+                groupName = localList.groupName,
+                pinned = localList.pinned,
             )
             created.getOrNull()?.let { newId -> idMap[localList.id] = newId }
         }
