@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import groovy.json.JsonSlurper
 
 plugins {
   alias(libs.plugins.android.application)
@@ -20,6 +21,40 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    val appPkg = applicationId ?: ""
+    val googleServicesJsonText = providers
+      .fileContents(layout.projectDirectory.file("google-services.json"))
+      .asText
+      .orNull
+    val hasWebClientId = googleServicesJsonText?.let { json ->
+      try {
+        @Suppress("UNCHECKED_CAST")
+        val root = JsonSlurper().parseText(json) as? Map<String, Any?> ?: return@let false
+        val clients = root["client"] as? List<Map<String, Any?>> ?: return@let false
+        clients.any { client ->
+          val clientInfo = client["client_info"] as? Map<String, Any?>
+          val androidInfo = clientInfo?.get("android_client_info") as? Map<String, Any?>
+          if (androidInfo?.get("package_name") as? String != appPkg) {
+            return@any false
+          }
+          val oauthClients = client["oauth_client"] as? List<Map<String, Any?>> ?: emptyList()
+          val services = client["services"] as? Map<String, Any?>
+          val appInvite = services?.get("appinvite_service") as? Map<String, Any?>
+          val otherClients = appInvite?.get("other_platform_oauth_client") as? List<Map<String, Any?>> ?: emptyList()
+          (oauthClients + otherClients).any { oauth ->
+            val type = (oauth["client_type"] as? Number)?.toInt()
+            val id = oauth["client_id"] as? String
+            type == 3 && !id.isNullOrBlank()
+          }
+        }
+      } catch (_: Exception) {
+        false
+      }
+    } ?: false
+    if (!hasWebClientId) {
+      resValue("string", "default_web_client_id", "")
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -62,6 +97,7 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+    resValues = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {

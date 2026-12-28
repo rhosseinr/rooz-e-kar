@@ -15,6 +15,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -30,6 +31,9 @@ tailrec fun Context?.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+fun isFirebaseConfigured(context: Context): Boolean =
+    FirebaseApp.getApps(context).isNotEmpty()
+
 fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -37,6 +41,10 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope,
 ) {
+    if (!isFirebaseConfigured(context)) {
+        onUnauthenticated()
+        return
+    }
     if (Firebase.auth.currentUser != null) {
         onAuthSuccess()
         return
@@ -48,6 +56,10 @@ fun attemptAutoSignIn(
     val clientId = try {
         context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
+        onUnauthenticated()
+        return
+    }
+    if (clientId.isBlank()) {
         onUnauthenticated()
         return
     }
@@ -89,10 +101,18 @@ fun onGoogleSignInClicked(
         onAuthError("امکان باز کردن صفحه ورود گوگل بدون Activity وجود ندارد.")
         return
     }
+    if (!isFirebaseConfigured(context)) {
+        onAuthError("تنظیمات فایربیس (google-services.json) در این نسخه فعال نیست. می‌توانید بدون حساب کاربری ادامه دهید.")
+        return
+    }
     val clientId = try {
         context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
         onAuthError("تنظیمات ورود گوگل (default_web_client_id) یافت نشد.")
+        return
+    }
+    if (clientId.isBlank()) {
+        onAuthError("تنظیمات ورود گوگل (default_web_client_id) یافت نشد. برای ورود ابری، فایل google-services.json را اضافه کنید.")
         return
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
@@ -133,7 +153,11 @@ fun signOutUser(
             } catch (e: Exception) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                try {
+                    Firebase.auth.signOut()
+                } catch (_: IllegalStateException) {
+                    // FirebaseApp not initialized in this build
+                }
                 onSignOutComplete()
             }
         }

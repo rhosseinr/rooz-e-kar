@@ -64,6 +64,7 @@ import com.example.data.local.LocalAppDatabase
 import com.example.data.local.LocalTodoRepository
 import com.example.notifications.ReminderScheduler
 import com.example.ui.auth.AuthScreen
+import com.example.ui.auth.isFirebaseConfigured
 import com.example.ui.auth.onGoogleSignInClicked
 import com.example.ui.auth.signOutUser
 import com.example.ui.components.CreateOrEditListDialog
@@ -106,8 +107,12 @@ fun RoozkarApp() {
     }
 
     RoozkarTheme(settings = themeSettings, darkTheme = darkTheme) {
-        var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-        DisposableEffect(Unit) {
+        val firebaseReady = remember(context) { isFirebaseConfigured(context) }
+        var currentUser by remember {
+            mutableStateOf(if (firebaseReady) Firebase.auth.currentUser else null)
+        }
+        DisposableEffect(firebaseReady) {
+            if (!firebaseReady) return@DisposableEffect onDispose {}
             val listener = FirebaseAuth.AuthStateListener { auth ->
                 currentUser = auth.currentUser
             }
@@ -150,7 +155,7 @@ fun RoozkarApp() {
             else -> {
                 AuthScreen(
                     onAuthSuccess = {
-                        currentUser = Firebase.auth.currentUser
+                        currentUser = if (firebaseReady) Firebase.auth.currentUser else null
                     },
                     onContinueAsGuest = {
                         scope.launch {
