@@ -476,79 +476,37 @@ fun HomeDashboardScreen(
                     }
                 }
 
-                // Shared Lists Section
-                item(key = "shared_section") {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 8.dp, end = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "لیست‌های اشتراکی",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(
-                                onClick = onJoinSharedListClick,
-                                modifier = Modifier.testTag("join_shared_list_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.GroupAdd,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("عضویت با کد")
-                            }
-                        }
-
-                        if (sharedLists.isEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(24.dp),
-                                color = if (isDark) {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLowest
-                                },
+                // Shared Lists Section (hidden entirely when empty)
+                if (sharedLists.isNotEmpty()) {
+                    item(key = "shared_section") {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(24.dp))
-                                    .clickable(onClick = onJoinSharedListClick),
+                                    .padding(start = 8.dp, end = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                Text(
+                                    text = "لیست‌های اشتراکی",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(
+                                    onClick = onJoinSharedListClick,
+                                    modifier = Modifier.testTag("join_shared_list_button"),
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.secondaryContainer),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Group,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        )
-                                    }
-                                    Text(
-                                        text = if (isGuest) {
-                                            "برای اشتراک‌گذاری و مدیریت مشترک لیست‌ها، با گوگل وارد شو."
-                                        } else {
-                                            "از منوی سه‌نقطه هر لیست آن را به اشتراک بگذار یا با کد دعوت عضو شو."
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    Icon(
+                                        imageVector = Icons.Rounded.GroupAdd,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
                                     )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("عضویت با کد")
                                 }
                             }
-                        } else {
+
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 sharedLists.forEachIndexed { index, sList ->
                                     val dest = ListDestination.Shared(sList.id)

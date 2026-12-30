@@ -6,17 +6,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -55,6 +59,7 @@ import com.example.ui.components.TaskRowCard
 import com.example.ui.components.toColor
 import com.example.ui.components.toPersianDigits
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SharedListScreen(
     sharedList: SharedTodoList,
@@ -86,105 +91,94 @@ fun SharedListScreen(
         sharedList.members.associate { it.uid to it.name }
     }
 
+    val isImeVisible = WindowInsets.isImeVisible
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .imePadding(),
+            .background(MaterialTheme.colorScheme.background),
     ) {
         Surface(
             color = accent.copy(alpha = 0.13f),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.statusBars)
+                    .heightIn(min = 60.dp)
                     .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (showBackButton) {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.testTag("shared_back_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "بازگشت",
-                                tint = accent,
-                            )
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = accent.copy(alpha = 0.18f),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable(onClick = onOpenShareSheet)
-                            .testTag("shared_members_chip"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Icon(
-                                Icons.Rounded.Group,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = "${sharedList.members.size.toPersianDigits()} عضو",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = accent,
-                            )
-                        }
-                    }
+                if (showBackButton) {
                     IconButton(
-                        onClick = onOpenShareSheet,
-                        modifier = Modifier.testTag("shared_share_button"),
+                        onClick = onBack,
+                        modifier = Modifier.testTag("shared_back_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Share,
-                            contentDescription = "اشتراک‌گذاری و کد دعوت",
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "بازگشت",
                             tint = accent,
                         )
                     }
+                } else {
+                    Spacer(modifier = Modifier.width(12.dp))
                 }
-
-                Row(
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .weight(1f)
+                        .padding(horizontal = 4.dp),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = sharedList.name,
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = accent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    Text(
+                        text = sharedList.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${activeTasks.size.toPersianDigits()} کار • کد: ${sharedList.inviteCode}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = accent.copy(alpha = 0.18f),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable(onClick = onOpenShareSheet)
+                        .testTag("shared_members_chip"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Group,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = "کد دعوت: ${sharedList.inviteCode}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = accent.copy(alpha = 0.85f),
+                            text = sharedList.members.size.toPersianDigits(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent,
                         )
                     }
-                    Text(
-                        text = "${activeTasks.size.toPersianDigits()} کار",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = accent.copy(alpha = 0.85f),
+                }
+                IconButton(
+                    onClick = onOpenShareSheet,
+                    modifier = Modifier.testTag("shared_share_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = "اشتراک‌گذاری و کد دعوت",
+                        tint = accent,
                     )
                 }
             }
@@ -275,17 +269,26 @@ fun SharedListScreen(
             }
         }
 
-        Box(
+        Surface(
+            color = MaterialTheme.colorScheme.background,
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
         ) {
-            TaskQuickAddBar(
-                accentColor = accent,
-                placeholder = "افزودن کار مشترک…",
-                onAddTask = onAddTask,
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = 14.dp,
+                        vertical = if (isImeVisible) 6.dp else 10.dp,
+                    ),
+            ) {
+                TaskQuickAddBar(
+                    accentColor = accent,
+                    placeholder = "افزودن کار مشترک…",
+                    onAddTask = onAddTask,
+                )
+            }
         }
     }
 }

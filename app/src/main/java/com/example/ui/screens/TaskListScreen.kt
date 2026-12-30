@@ -3,23 +3,29 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,7 +34,9 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Sort
@@ -100,7 +108,7 @@ import com.example.ui.components.resolveOriginListName
 import com.example.ui.components.toPersianDigits
 import com.google.firebase.Timestamp
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TaskListScreen(
     destination: ListDestination,
@@ -220,18 +228,26 @@ fun TaskListScreen(
         }
     }
 
+    val isImeVisible = WindowInsets.isImeVisible
+    val headerCountText = if (isCompletedView) {
+        "${completedTasks.size.toPersianDigits()} کار"
+    } else if (isMyDay) {
+        "${activeTasks.size.toPersianDigits()} کار مانده"
+    } else {
+        "${activeTasks.size.toPersianDigits()} کار"
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .imePadding(),
+            .background(MaterialTheme.colorScheme.background),
     ) {
-        // Header — Serene Dawn Banner for My Day, crisp tinted header for others
+        // Header — Serene Dawn Banner for My Day (collapses to single row while typing), unified single-row header for others
         if (isMyDay) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(210.dp),
+                    .animateContentSize(),
             ) {
                 val previewPainter = if (LocalInspectionMode.current) {
                     painterResource(R.drawable.img_my_day_banner)
@@ -244,31 +260,36 @@ fun TaskListScreen(
                     placeholder = previewPainter,
                     error = previewPainter,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.matchParentSize(),
                 )
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .matchParentSize()
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.28f),
-                                    Color.Black.copy(alpha = 0.12f),
-                                    Color.Black.copy(alpha = 0.62f),
-                                ),
+                                colors = if (isImeVisible) {
+                                    listOf(
+                                        Color.Black.copy(alpha = 0.45f),
+                                        Color.Black.copy(alpha = 0.55f),
+                                    )
+                                } else {
+                                    listOf(
+                                        Color.Black.copy(alpha = 0.28f),
+                                        Color.Black.copy(alpha = 0.12f),
+                                        Color.Black.copy(alpha = 0.62f),
+                                    )
+                                },
                             ),
                         ),
                 )
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
+                if (isImeVisible) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .heightIn(min = 60.dp)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (showBackButton) {
@@ -283,9 +304,28 @@ fun TaskListScreen(
                                 )
                             }
                         } else {
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
                         }
-                        Spacer(modifier = Modifier.weight(1f))
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 4.dp),
+                        ) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = headerCountText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.9f),
+                                maxLines = 1,
+                            )
+                        }
                         IconButton(
                             onClick = onToggleGridView,
                             modifier = Modifier.testTag("toggle_grid_view_button"),
@@ -325,72 +365,34 @@ fun TaskListScreen(
                             )
                         }
                     }
-
-                    Row(
+                } else {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .height(210.dp)
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Column {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.headlineLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                            )
-                            Text(
-                                text = formatPersianWeekdayAndDate(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.92f),
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.22f),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "${activeTasks.size.toPersianDigits()} کار مانده",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        } else {
-            Surface(
-                color = accent.copy(alpha = 0.12f),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (showBackButton) {
-                            IconButton(
-                                onClick = onBack,
-                                modifier = Modifier.testTag("list_back_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "بازگشت",
-                                    tint = accent,
-                                )
+                            if (showBackButton) {
+                                IconButton(
+                                    onClick = onBack,
+                                    modifier = Modifier.testTag("list_back_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = "بازگشت",
+                                        tint = Color.White,
+                                    )
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.width(8.dp))
                             }
-                        } else {
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                        Spacer(modifier = Modifier.weight(1f))
-                        if (!isPlanned) {
+                            Spacer(modifier = Modifier.weight(1f))
                             IconButton(
                                 onClick = onToggleGridView,
                                 modifier = Modifier.testTag("toggle_grid_view_button"),
@@ -398,17 +400,25 @@ fun TaskListScreen(
                                 Icon(
                                     imageVector = if (isGridView) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
                                     contentDescription = if (isGridView) "نمایش فهرستی" else "نمایش شبکه‌ای",
-                                    tint = accent,
+                                    tint = Color.White,
                                 )
                             }
-                        }
-                        if (!isCompletedView && !isArchiveView) {
+                            IconButton(
+                                onClick = { suggestionsOpen = true },
+                                modifier = Modifier.testTag("suggestions_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lightbulb,
+                                    contentDescription = "پیشنهادها",
+                                    tint = Color.White,
+                                )
+                            }
                             Box {
                                 IconButton(onClick = { sortMenuExpanded = true }) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.Sort,
                                         contentDescription = "مرتب‌سازی",
-                                        tint = accent,
+                                        tint = Color.White,
                                     )
                                 }
                                 SortDropdown(
@@ -422,85 +432,173 @@ fun TaskListScreen(
                                 )
                             }
                         }
-                        if (customList != null) {
-                            IconButton(
-                                onClick = { onShareCurrentList(customList) },
-                                modifier = Modifier.testTag("custom_list_share_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Share,
-                                    contentDescription = "اشتراک‌گذاری لیست",
-                                    tint = accent,
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.headlineLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                )
+                                Text(
+                                    text = formatPersianWeekdayAndDate(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White.copy(alpha = 0.92f),
                                 )
                             }
-                            Box {
-                                IconButton(onClick = { listMenuExpanded = true }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.MoreVert,
-                                        contentDescription = "گزینه‌های لیست",
-                                        tint = accent,
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = listMenuExpanded,
-                                    onDismissRequest = { listMenuExpanded = false },
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text("ویرایش لیست") },
-                                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                                        onClick = {
-                                            listMenuExpanded = false
-                                            onEditCurrentList(customList)
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                "حذف لیست",
-                                                color = MaterialTheme.colorScheme.error,
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                Icons.Rounded.Delete,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.error,
-                                            )
-                                        },
-                                        onClick = {
-                                            listMenuExpanded = false
-                                            onDeleteCurrentList(customList)
-                                        },
-                                    )
-                                }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color.White.copy(alpha = 0.22f),
+                            ) {
+                                Text(
+                                    text = headerCountText,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
                             }
                         }
                     }
-                    Row(
+                }
+            }
+        } else {
+            Surface(
+                color = accent.copy(alpha = 0.12f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .heightIn(min = 60.dp)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (showBackButton) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.testTag("list_back_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "بازگشت",
+                                tint = accent,
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.width(12.dp))
+                    }
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .weight(1f)
+                            .padding(horizontal = 4.dp),
                     ) {
                         Text(
                             text = title,
-                            style = MaterialTheme.typography.headlineLarge,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = accent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
                         )
                         Text(
-                            text = if (isCompletedView) {
-                                "${completedTasks.size.toPersianDigits()} کار"
-                            } else {
-                                "${activeTasks.size.toPersianDigits()} کار"
-                            },
-                            style = MaterialTheme.typography.labelLarge,
+                            text = headerCountText,
+                            style = MaterialTheme.typography.labelSmall,
                             color = accent.copy(alpha = 0.85f),
+                            maxLines = 1,
                         )
+                    }
+                    if (!isPlanned) {
+                        IconButton(
+                            onClick = onToggleGridView,
+                            modifier = Modifier.testTag("toggle_grid_view_button"),
+                        ) {
+                            Icon(
+                                imageVector = if (isGridView) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                                contentDescription = if (isGridView) "نمایش فهرستی" else "نمایش شبکه‌ای",
+                                tint = accent,
+                            )
+                        }
+                    }
+                    if (!isCompletedView && !isArchiveView) {
+                        Box {
+                            IconButton(onClick = { sortMenuExpanded = true }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Sort,
+                                    contentDescription = "مرتب‌سازی",
+                                    tint = accent,
+                                )
+                            }
+                            SortDropdown(
+                                expanded = sortMenuExpanded,
+                                current = sortOption,
+                                onDismiss = { sortMenuExpanded = false },
+                                onSelect = {
+                                    sortMenuExpanded = false
+                                    onChangeSort(it)
+                                },
+                            )
+                        }
+                    }
+                    if (customList != null) {
+                        IconButton(
+                            onClick = { onShareCurrentList(customList) },
+                            modifier = Modifier.testTag("custom_list_share_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = "اشتراک‌گذاری لیست",
+                                tint = accent,
+                            )
+                        }
+                        Box {
+                            IconButton(onClick = { listMenuExpanded = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreVert,
+                                    contentDescription = "گزینه‌های لیست",
+                                    tint = accent,
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = listMenuExpanded,
+                                onDismissRequest = { listMenuExpanded = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("ویرایش لیست") },
+                                    leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                                    onClick = {
+                                        listMenuExpanded = false
+                                        onEditCurrentList(customList)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "حذف لیست",
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.Delete,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error,
+                                        )
+                                    },
+                                    onClick = {
+                                        listMenuExpanded = false
+                                        onDeleteCurrentList(customList)
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -513,33 +611,42 @@ fun TaskListScreen(
             else -> activeTasks.isEmpty() && completedTasks.isEmpty()
         }
 
+        val listBottomPadding = if (isCompletedView || isArchiveView) {
+            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 14.dp
+        } else {
+            10.dp
+        }
+
         if (showEmpty) {
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 32.dp),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 32.dp, vertical = if (isImeVisible) 16.dp else 0.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    val previewPainter = if (LocalInspectionMode.current) {
-                        painterResource(R.drawable.img_empty_tasks)
-                    } else {
-                        null
+                    if (!isImeVisible) {
+                        val previewPainter = if (LocalInspectionMode.current) {
+                            painterResource(R.drawable.img_empty_tasks)
+                        } else {
+                            null
+                        }
+                        AsyncImage(
+                            model = R.drawable.img_empty_tasks,
+                            contentDescription = "تصویر لیست خالی",
+                            placeholder = previewPainter,
+                            error = previewPainter,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(170.dp)
+                                .clip(RoundedCornerShape(28.dp)),
+                        )
                     }
-                    AsyncImage(
-                        model = R.drawable.img_empty_tasks,
-                        contentDescription = "تصویر لیست خالی",
-                        placeholder = previewPainter,
-                        error = previewPainter,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(170.dp)
-                            .clip(RoundedCornerShape(28.dp)),
-                    )
                     Text(
                         text = when {
                             isMyDay -> "روزت هنوز خالیه!"
@@ -571,7 +678,12 @@ fun TaskListScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
+                contentPadding = PaddingValues(
+                    start = 12.dp,
+                    end = 12.dp,
+                    top = 12.dp,
+                    bottom = listBottomPadding,
+                ),
                 verticalItemSpacing = 10.dp,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -660,7 +772,12 @@ fun TaskListScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                contentPadding = PaddingValues(
+                    start = 14.dp,
+                    end = 14.dp,
+                    top = 12.dp,
+                    bottom = listBottomPadding,
+                ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (isPlanned) {
@@ -784,21 +901,30 @@ fun TaskListScreen(
             }
         }
 
-        // Quick-add bar anchored cleanly above bottom insets
+        // Quick-add bar docked directly above the keyboard / navigation bar without double insets
         if (!isCompletedView && !isArchiveView) {
-            Box(
+            Surface(
+                color = MaterialTheme.colorScheme.background,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
             ) {
-                TaskQuickAddBar(
-                    accentColor = accent,
-                    placeholder = if (isMyDay) "افزودن کار برای امروز…" else "افزودن کار جدید…",
-                    showExtraOptions = true,
-                    onAddTask = { onAddTask(it, QuickAddOptions()) },
-                    onAddTaskWithOptions = onAddTask,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = 14.dp,
+                            vertical = if (isImeVisible) 6.dp else 10.dp,
+                        ),
+                ) {
+                    TaskQuickAddBar(
+                        accentColor = accent,
+                        placeholder = if (isMyDay) "افزودن کار برای امروز…" else "افزودن کار جدید…",
+                        showExtraOptions = true,
+                        onAddTask = { onAddTask(it, QuickAddOptions()) },
+                        onAddTaskWithOptions = onAddTask,
+                    )
+                }
             }
         }
     }

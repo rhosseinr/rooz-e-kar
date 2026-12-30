@@ -2,10 +2,11 @@
     <string name="app_name">روزکار</string>
     <string name="sign_in_with_google">ورود با حساب گوگل</string>
     <string name="auth_title">روزت رو ساده و روشن بچین</string>
-    <string name="auth_subtitle">کارهای روزانه، یادآورها، زیرکارها و لیست‌های شخصی تو با همگام‌سازی لحظه‌ای در ابر.</string>
-    <string name="auth_feature_my_day">روز من</string>
-    <string name="auth_feature_steps">زیرکارها</string>
-    <string name="auth_feature_sync">همگام‌سازی ابری</string>
+    <string name="continue_without_account">ادامه بدون حساب کاربری</string>
+    <string name="auth_checking_account">در حال بررسی حساب…</string>
+    <string name="auth_signing_in">در حال ورود…</string>
+    <string name="auth_hero_content_description">تصویر معرفی اپلیکیشن روزکار</string>
+    <string name="google_logo_content_description">لوگوی گوگل</string>
     <string name="my_day">روز من</string>
     <string name="important">مهم</string>
     <string name="planned">برنامه‌ریزی‌شده</string>

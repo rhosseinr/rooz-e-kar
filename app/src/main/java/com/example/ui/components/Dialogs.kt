@@ -64,6 +64,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,7 +89,7 @@ import com.example.data.MAX_TITLE_LENGTH
 import com.example.data.TaskCardColor
 import com.example.ui.theme.LocalIsDarkTheme
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun CreateOrEditListDialog(
     initialName: String = "",
@@ -107,36 +108,69 @@ fun CreateOrEditListDialog(
         pinned: Boolean,
     ) -> Unit,
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by remember { mutableStateOf(initialName) }
     var groupName by remember { mutableStateOf(initialGroupName) }
     var pinned by remember { mutableStateOf(initialPinned) }
     var selectedColor by remember { mutableStateOf(initialColor) }
     var selectedIcon by remember { mutableStateOf(initialIcon) }
+    val accent = selectedColor.toColor()
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = if (isEditing) "ویرایش لیست" else "لیست جدید",
-                style = MaterialTheme.typography.titleLarge,
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // Header with live icon + color preview
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { if (it.length <= MAX_LIST_NAME_LENGTH) name = it },
-                    label = { Text("نام لیست") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("list_name_input"),
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(accent.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = selectedIcon.toVector(),
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+                Text(
+                    text = if (isEditing) "ویرایش لیست" else "لیست جدید",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
                 )
+            }
 
+            OutlinedTextField(
+                value = name,
+                onValueChange = { if (it.length <= MAX_LIST_NAME_LENGTH) name = it },
+                label = { Text("نام لیست") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("list_name_input"),
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = groupName,
                     onValueChange = { if (it.length <= MAX_LIST_GROUP_NAME_LENGTH) groupName = it },
@@ -144,6 +178,7 @@ fun CreateOrEditListDialog(
                     placeholder = { Text("مثلاً: کار، خانه، سفر") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("list_group_input"),
@@ -165,109 +200,66 @@ fun CreateOrEditListDialog(
                         }
                     }
                 }
+            }
 
-                FilterChip(
-                    selected = pinned,
-                    onClick = { pinned = !pinned },
-                    label = { Text(if (pinned) "پین شده در بالای صفحه" else "پین کردن در بالای صفحه") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.PushPin,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
-                    modifier = Modifier.testTag("list_pinned_chip"),
+            FilterChip(
+                selected = pinned,
+                onClick = { pinned = !pinned },
+                label = { Text(if (pinned) "پین شده در بالای صفحه" else "پین کردن در بالای صفحه") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.PushPin,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+                modifier = Modifier.testTag("list_pinned_chip"),
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "رنگ",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "رنگ",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        ListColorOption.entries.forEach { option ->
-                            val selected = option == selectedColor
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    ListColorOption.entries.forEach { option ->
+                        val selected = option == selectedColor
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable { selectedColor = option },
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Box(
                                 modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(48.dp)
+                                    .size(34.dp)
                                     .clip(CircleShape)
-                                    .clickable { selectedColor = option },
+                                    .background(option.toColor())
+                                    .then(
+                                        if (selected) {
+                                            Modifier.border(
+                                                width = 3.dp,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                shape = CircleShape,
+                                            )
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(option.toColor())
-                                        .then(
-                                            if (selected) {
-                                                Modifier.border(
-                                                    width = 3.dp,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    shape = CircleShape,
-                                                )
-                                            } else {
-                                                Modifier
-                                            },
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (selected) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = option.labelFa,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "نماد",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        ListIconOption.entries.forEach { iconOption ->
-                            val selected = iconOption == selectedIcon
-                            val accent = selectedColor.toColor()
-                            Box(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { selectedIcon = iconOption },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (selected) {
-                                        accent.copy(alpha = 0.18f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                                    },
-                                ) {
+                                if (selected) {
                                     Icon(
-                                        imageVector = iconOption.toVector(),
-                                        contentDescription = iconOption.labelFa,
-                                        tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier
-                                            .padding(8.dp)
-                                            .size(22.dp),
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = option.labelFa,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp),
                                     )
                                 }
                             }
@@ -275,24 +267,78 @@ fun CreateOrEditListDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onConfirm(name.trim(), selectedColor, selectedIcon, groupName.trim(), pinned)
-                },
-                enabled = name.trim().isNotEmpty(),
-                modifier = Modifier.testTag("confirm_list_button"),
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "نماد",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    ListIconOption.entries.forEach { iconOption ->
+                        val selected = iconOption == selectedIcon
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { selectedIcon = iconOption },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) {
+                                    accent.copy(alpha = 0.18f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = iconOption.toVector(),
+                                    contentDescription = iconOption.labelFa,
+                                    tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(8.dp)
+                                        .size(22.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(if (isEditing) "ذخیره" else "ساخت لیست")
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("انصراف")
+                }
+
+                Button(
+                    onClick = {
+                        onConfirm(name.trim(), selectedColor, selectedIcon, groupName.trim(), pinned)
+                    },
+                    enabled = name.trim().isNotEmpty(),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1.3f)
+                        .testTag("confirm_list_button"),
+                ) {
+                    Text(if (isEditing) "ذخیره" else "ساخت لیست")
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("انصراف")
-            }
-        },
-    )
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
