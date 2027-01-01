@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.data.AppColorPalette
+import com.example.data.AppFontFamily
 import com.example.data.AppThemeMode
 import com.example.data.DEFAULT_TASKS_LIST_ID
 import com.example.data.GitHubReleaseRepository
@@ -297,6 +298,12 @@ class MainViewModel(
     fun setAmoledDark(enabled: Boolean) {
         viewModelScope.launch {
             themePreferences.setAmoledDark(enabled)
+        }
+    }
+
+    fun setFontFamily(fontFamily: AppFontFamily) {
+        viewModelScope.launch {
+            themePreferences.setFontFamily(fontFamily)
         }
     }
 

@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.AppColorPalette
+import com.example.data.AppFontFamily
 import com.example.data.AppThemeMode
 import com.example.data.GitHubReleaseUiState
 import com.example.data.SmartListType
@@ -117,6 +118,7 @@ fun SettingsScreen(
     onToggleDynamicColor: (Boolean) -> Unit,
     onSelectPalette: (AppColorPalette) -> Unit,
     onToggleAmoledDark: (Boolean) -> Unit,
+    onSelectFontFamily: (AppFontFamily) -> Unit,
     onToggleGridView: (Boolean) -> Unit,
     onToggleSmartListVisible: (SmartListType, Boolean) -> Unit,
     onResetSmartLists: () -> Unit,
@@ -273,6 +275,7 @@ fun SettingsScreen(
                                 onToggleDynamicColor = onToggleDynamicColor,
                                 onSelectPalette = onSelectPalette,
                                 onToggleAmoledDark = onToggleAmoledDark,
+                                onSelectFontFamily = onSelectFontFamily,
                             )
                             SettingsPage.HOME_LAYOUT -> HomeLayoutCategoryContent(
                                 settings = settings,
@@ -331,7 +334,7 @@ private fun SettingsHubContent(
         } else {
             settings.palette.labelFa
         }
-        "${settings.themeMode.labelFa} • $colorLabel"
+        "${settings.themeMode.labelFa} • $colorLabel • ${settings.fontFamily.labelFa}"
     }
     val homeSummary = remember(visibleSmartCount, settings.isGridView) {
         val layout = if (settings.isGridView) "شبکه‌ای" else "فهرستی"

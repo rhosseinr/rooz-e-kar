@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -53,6 +55,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.AppColorPalette
+import com.example.data.AppFontFamily
 import com.example.data.AppThemeMode
 import com.example.data.SmartListType
 import com.example.data.ThemeSettings
@@ -61,6 +64,7 @@ import com.example.ui.components.toPersianDigits
 import com.example.ui.components.toVector
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.swatchColor
+import com.example.ui.theme.toComposeFontFamily
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -70,6 +74,7 @@ internal fun AppearanceCategoryContent(
     onToggleDynamicColor: (Boolean) -> Unit,
     onSelectPalette: (AppColorPalette) -> Unit,
     onToggleAmoledDark: (Boolean) -> Unit,
+    onSelectFontFamily: (AppFontFamily) -> Unit,
 ) {
     val isDark = LocalIsDarkTheme.current
     val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -105,6 +110,75 @@ internal fun AppearanceCategoryContent(
                         },
                         label = { Text(mode.labelFa, maxLines = 1) },
                         modifier = Modifier.testTag("settings_theme_mode_${mode.key}"),
+                    )
+                }
+            }
+        }
+
+        // App font selector
+        SettingsGroupSection(title = "فونت برنامه") {
+            AppFontFamily.entries.forEachIndexed { index, fontOption ->
+                val selected = settings.fontFamily == fontOption
+                val previewFamily = fontOption.toComposeFontFamily()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelectFontFamily(fontOption) }
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag("settings_font_${fontOption.key}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FontDownload,
+                            contentDescription = null,
+                            tint = if (selected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = fontOption.labelFa,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = previewFamily,
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "${fontOption.subtitleFa} • روزت رو ساده و روشن بچین",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = previewFamily,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    RadioButton(
+                        selected = selected,
+                        onClick = { onSelectFontFamily(fontOption) },
+                    )
+                }
+                if (index < AppFontFamily.entries.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 70.dp, end = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                     )
                 }
             }

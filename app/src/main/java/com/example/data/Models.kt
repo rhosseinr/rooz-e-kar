@@ -127,11 +127,22 @@ enum class AppColorPalette(val key: String, val labelFa: String) {
     }
 }
 
+enum class AppFontFamily(val key: String, val labelFa: String, val subtitleFa: String) {
+    VAZIRMATN("vazirmatn", "وزیرمتن", "خوانا و استاندارد برای زبان فارسی"),
+    SYSTEM("system", "پیش‌فرض سیستم", "فونت اصلی دستگاه");
+
+    companion object {
+        fun fromKey(raw: String?): AppFontFamily =
+            entries.firstOrNull { it.key == raw } ?: VAZIRMATN
+    }
+}
+
 data class ThemeSettings(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,
     val palette: AppColorPalette = AppColorPalette.COBALT,
     val amoledDark: Boolean = false,
+    val fontFamily: AppFontFamily = AppFontFamily.VAZIRMATN,
     val isGridView: Boolean = false,
     val hiddenSmartListKeys: Set<String> = emptySet(),
 ) {

@@ -21,6 +21,7 @@ class ThemePreferences(context: Context) {
     private val dynamicColorKey = booleanPreferencesKey("dynamic_color")
     private val colorPaletteKey = stringPreferencesKey("color_palette")
     private val amoledDarkKey = booleanPreferencesKey("amoled_dark")
+    private val fontFamilyKey = stringPreferencesKey("font_family")
     private val isGridViewKey = booleanPreferencesKey("is_grid_view")
     private val hiddenSmartListsKey = stringSetPreferencesKey("hidden_smart_lists")
     private val guestModeKey = booleanPreferencesKey("guest_mode")
@@ -36,6 +37,7 @@ class ThemePreferences(context: Context) {
             dynamicColor = prefs[dynamicColorKey] ?: true,
             palette = AppColorPalette.fromKey(prefs[colorPaletteKey]),
             amoledDark = prefs[amoledDarkKey] ?: false,
+            fontFamily = AppFontFamily.fromKey(prefs[fontFamilyKey]),
             isGridView = prefs[isGridViewKey] ?: false,
             hiddenSmartListKeys = prefs[hiddenSmartListsKey] ?: emptySet(),
         )
@@ -70,6 +72,12 @@ class ThemePreferences(context: Context) {
     suspend fun setAmoledDark(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[amoledDarkKey] = enabled
+        }
+    }
+
+    suspend fun setFontFamily(fontFamily: AppFontFamily) {
+        dataStore.edit { prefs ->
+            prefs[fontFamilyKey] = fontFamily.key
         }
     }
 

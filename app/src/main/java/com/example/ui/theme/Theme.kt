@@ -14,6 +14,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -450,13 +451,17 @@ fun RoozkarTheme(
         }
     }
 
+    val typography = remember(settings.fontFamily) {
+        buildRoozkarTypography(settings.fontFamily)
+    }
+
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Rtl,
         LocalIsDarkTheme provides darkTheme,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = RoozkarTypography,
+            typography = typography,
             shapes = RoozkarShapes,
             content = content,
         )
